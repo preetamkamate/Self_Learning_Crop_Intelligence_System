@@ -7,30 +7,64 @@ grounded with ICAR/IIHR knowledge retrieval and soil NPK/pH telemetry — with z
 """
 from __future__ import annotations
 
-import os
+import logging
 import re
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Union
 
-from dotenv import load_dotenv
 from google import genai
 from google.genai import types
 from PIL import Image
 
 from src.modular_vision.pipeline import (
-    DEFAULT_MODEL,
     FivePointResponseFormatter,
     ModularVisionPipeline,
+    resolve_gemini_api_key,
+    resolve_gemini_model,
 )
 from src.rag.kb_retriever import SUPPORTED_DATASETS, KnowledgeBaseRetriever
+
+logger = logging.getLogger(__name__)
 
 DIAGNOSIS_KEYWORDS_RE = re.compile(
     r"\b("
     r"diagnos\w*|disease\w*|spot\w*|blight|rust|rot|wilt|mosaic|mildew|scab|"
-    r"curl|yellowing|chlorosis|lesion\w*|pustule\w*|pest\w*|thrips|mite\w*|"
-    r"armyworm|aphid\w*|whitefly|fungus|bacterial|virus|symptom\w*|infected|"
-    r"damage|cure|treat\w*|spray"
+    r"curl|yellow\w*|chlorosis|lesion\w*|pustule\w*|pest\w*|thrips|mite\w*|"
+    r"armyworm|aphid\w*|whitefly|fung\w*|bacteri\w*|vir\w*|symptom\w*|infect\w*|"
+    r"damage\w*|cure|treat\w*|spray|necrosis|anthracnose|sigatoka|canker|"
+    r"hopper|stunt\w*|mottling|streak\w*"
     r")\b",
+    flags=re.IGNORECASE,
+)
+
+AGRONOMIC_KEYWORDS_RE = re.compile(
+    r"\b("
+    r"soil|npk|nitrogen|phosphorus|potassium|ph|fertiliz\w*|urea|dap|mop|"
+    r"compost|manure|lime|gypsum|crop\w*|corn|maize|apple|cassava|rice|paddy|"
+    r"tomato|chilli|pepper|mango|banana|wheat|icar|iihr|plantvillage|fgvc8|"
+    r"nutrient\w*|deficien\w*|irrigation|harvest|sowing|seed\w*|organic|yield|"
+    r"horticultur\w*|agronom\w*|plant\w*|leaf|leaves|foliage"
+    r")\b",
+    flags=re.IGNORECASE,
+)
+
+GREETING_PHRASE_RE = re.compile(
+    r"^(?:"
+    r"(?:hi+|hello+|helo+|hey+|namaste|namaskara|vanakkam|hola|howdy|greetings|yo|gm|"
+    r"good\s+(?:morning|afternoon|evening|day))"
+    r"(?:\s+(?:there|all|everyone|friend|bot|ai|assistant))?"
+    r"(?:[\s,!?.~]*|(?:[\s,!?.]+(?:how\s+are\s+you(?:\s+doing)?|what'?s\s+up|whats\s+up|can\s+you\s+help(?:\s+me)?|help\s+me)[\s,!?.~]*))?"
+    r"|"
+    r"(?:how\s+are\s+you(?:\s+doing)?|what'?s\s+up|whats\s+up|sup|who\s+are\s+you|"
+    r"what\s+are\s+you|what\s+can\s+you\s+do|how\s+do\s+you\s+work|how\s+does\s+this\s+work|"
+    r"how\s+to\s+use(?:\s+this)?|help(?:\s+me)?|start|thanks|thank\s+you|ok|okay|cool|great|nice|bye|goodbye)[\s,!?.~]*"
+    r")$",
+    flags=re.IGNORECASE,
+)
+
+APP_HELP_RE = re.compile(
+    r"^(?:how\s+(?:do\s+i|can\s+i|to)\s+(?:upload|attach|send|enter|set|adjust|change|use)\b|"
+    r"where\s+(?:do\s+i|can\s+i|to)\s+(?:upload|attach|enter|set|adjust|change)\b)",
     flags=re.IGNORECASE,
 )
 
@@ -45,8 +79,7 @@ class CropRouter:
         kb_retriever: Optional[KnowledgeBaseRetriever] = None,
         vision_pipeline: Optional[ModularVisionPipeline] = None,
     ):
-        load_dotenv(override=False)
-        self.model_name = model_name or os.getenv("GEMINI_MODEL", DEFAULT_MODEL) or DEFAULT_MODEL
+        self.model_name = resolve_gemini_model(model_name)
         self._client = client
         self.kb_retriever = kb_retriever or KnowledgeBaseRetriever()
         self.vision_pipeline = vision_pipeline or ModularVisionPipeline(
@@ -55,11 +88,12 @@ class CropRouter:
         )
 
     def _get_client(self) -> Optional[genai.Client]:
-        """Lazily initialize Gemini API client when an API key is present."""
+        """Lazily initialize Gemini API client from `.env` or Streamlit `st.secrets`."""
         if self._client is not None:
             return self._client
-        api_key = os.getenv("GEMINI_API_KEY", "").strip()
+        api_key = resolve_gemini_api_key()
         if not api_key:
+            logger.warning("GEMINI_API_KEY not found in environment or st.secrets.")
             return None
         self._client = genai.Client(api_key=api_key)
         return self._client
@@ -68,6 +102,60 @@ class CropRouter:
     def _is_diagnosis_query(text: str) -> bool:
         """Detect whether a text-only query asks for plant disease/pest diagnosis."""
         return bool(DIAGNOSIS_KEYWORDS_RE.search(text or ""))
+
+    @staticmethod
+    def _is_agronomic_query(text: str) -> bool:
+        """Detect whether a query references crops, soil health, or agronomic datasets."""
+        return bool(AGRONOMIC_KEYWORDS_RE.search(text or ""))
+
+    @classmethod
+    def _is_greeting(cls, text: str) -> bool:
+        """Detect casual greetings, small-talk, or app-usage questions without symptoms."""
+        cleaned = (text or "").strip()
+        if not cleaned:
+            return True
+        if cls._is_diagnosis_query(cleaned):
+            return False
+        # Strip common emoji/symbol suffixes for greeting detection
+        ascii_trimmed = re.sub(r"[^\w\s,'?!.~-]", "", cleaned).strip()
+        if GREETING_PHRASE_RE.match(cleaned) or (ascii_trimmed and GREETING_PHRASE_RE.match(ascii_trimmed)):
+            return True
+        if APP_HELP_RE.match(cleaned):
+            return True
+        return False
+
+    @staticmethod
+    def _build_greeting_response() -> str:
+        """Return a warm, clear onboarding message without any hardcoded crop fallback."""
+        return (
+            "Hello! Welcome to the **Crop Intelligence System** — your AI agricultural advisor "
+            "grounded in PlantVillage (Corn), FGVC8 (Apple), Cassava Leaf Disease, ICAR Research, "
+            "and IIHR Advisory.\n\n"
+            "Here is how you can get started:\n"
+            "- **Upload a Leaf Photo:** Click the **`+`** button in the chat bar below (or drag and drop an image) "
+            "for an instant 5-point disease diagnosis and treatment plan.\n"
+            "- **Describe Crop Symptoms:** Tell me your crop and what you observe "
+            "(for example, *\"rectangular gray lesions on corn leaves\"* or *\"apple leaf scab spots\"*).\n"
+            "- **Adjust Soil Health (NPK & pH):** Open the **`⋮`** menu in the top-right corner to update your "
+            "Nitrogen (N), Phosphorus (P), Potassium (K), and Soil pH values for tailored soil and fertilizer guidance.\n\n"
+            "How can I help your crop today?"
+        )
+
+    @staticmethod
+    def _build_conversational_prompt(query: str, soil_assessment: Dict[str, Any]) -> str:
+        """Construct a natural conversational prompt when no disease/image context is present."""
+        taxonomies = ", ".join(SUPPORTED_DATASETS)
+        return (
+            "You are the friendly Crop Intelligence System agricultural assistant.\n"
+            f"Supported reference taxonomies: {taxonomies}.\n"
+            f"Current user Soil NPK/pH settings: N={soil_assessment['n']} kg/ha, "
+            f"P={soil_assessment['p']} kg/ha, K={soil_assessment['k']} kg/ha, pH={soil_assessment['ph']}.\n\n"
+            f"User Message: {query}\n\n"
+            "Respond naturally, warmly, and concisely in plain conversation. "
+            "Do NOT use a 5-point disease diagnosis template unless the user asks about a crop symptom or disease. "
+            "When helpful, briefly mention they can upload a leaf photo via the `+` button, describe crop symptoms, "
+            "or adjust Soil Health NPK/pH values in the top-right `⋮` menu."
+        )
 
     def _build_text_prompt(
         self,
@@ -112,6 +200,7 @@ class CropRouter:
         kb_matches: List[Dict[str, Any]],
         soil_assessment: Dict[str, Any],
         enforce_five_point: bool,
+        is_agronomic: bool,
     ) -> str:
         """Produce a clean grounded response when the Gemini API key is unavailable or fails."""
         top_entry = kb_matches[0] if kb_matches else {}
@@ -120,6 +209,9 @@ class CropRouter:
                 "",
                 fallback_context=top_entry,
             )
+
+        if not is_agronomic:
+            return self._build_greeting_response()
 
         soil_notes = " ".join(soil_assessment.get("recommendations", []))
         lines = [
@@ -132,6 +224,11 @@ class CropRouter:
                 f"- **Cause:** {top_entry['pathogen_or_cause']}\n"
                 f"- **Organic Guidance:** {top_entry['organic_solution']}\n"
                 f"- **Next Steps:** {top_entry['next_steps']}"
+            )
+        else:
+            lines.append(
+                "\nShare specific crop symptoms or upload a leaf photo via the **`+`** button for a "
+                "targeted 5-point diagnosis across PlantVillage, FGVC8, Cassava, ICAR, and IIHR."
             )
         return "\n".join(lines)
 
@@ -154,12 +251,11 @@ class CropRouter:
             ph=float(params.get("ph", 6.5)),
         )
 
-        kb_query = clean_query or crop_hint or "crop leaf disease diagnosis"
-        kb_matches = self.kb_retriever.retrieve(kb_query, crop_hint=crop_hint, top_k=3)
-        kb_context = self.kb_retriever.format_context(kb_matches)
-
         # 1. Multimodal Image Path -> always strict 5-point diagnosis
         if image is not None:
+            kb_query = clean_query or crop_hint or "crop leaf disease diagnosis"
+            kb_matches = self.kb_retriever.retrieve(kb_query, crop_hint=crop_hint, top_k=3)
+            kb_context = self.kb_retriever.format_context(kb_matches)
             vision_out = self.vision_pipeline.analyze(
                 image_input=image,
                 user_query=clean_query or "Diagnose this crop image and provide a 5-point advisory.",
@@ -181,17 +277,57 @@ class CropRouter:
                 "error": vision_out.get("error"),
             }
 
-        # 2. Text-Only Path
-        if not clean_query:
-            clean_query = "Provide a crop and soil health summary based on my current NPK parameters."
+        # 2. Casual Greeting / App Help Path -> clean welcome without Corn fallback or 5-point template
+        if self._is_greeting(clean_query):
+            return {
+                "response": self._build_greeting_response(),
+                "mode": "greeting",
+                "model": self.model_name,
+                "taxonomies": list(SUPPORTED_DATASETS),
+                "kb_matches": [],
+                "soil_assessment": soil_assessment,
+                "image_metadata": None,
+                "used_live_api": False,
+                "is_five_point": False,
+                "error": None,
+            }
 
+        # 3. Text-Only Diagnosis, Agronomic Advisory, or General Conversational Query
         enforce_five_point = self._is_diagnosis_query(clean_query)
-        prompt = self._build_text_prompt(
-            query=clean_query,
-            kb_context=kb_context,
-            soil_assessment=soil_assessment,
-            enforce_five_point=enforce_five_point,
-        )
+        is_agronomic = enforce_five_point or self._is_agronomic_query(clean_query)
+
+        if enforce_five_point:
+            kb_matches = self.kb_retriever.retrieve(
+                clean_query,
+                crop_hint=crop_hint,
+                top_k=3,
+                allow_default_fallback=True,
+            )
+        elif is_agronomic:
+            kb_matches = self.kb_retriever.retrieve(
+                clean_query,
+                crop_hint=crop_hint,
+                top_k=3,
+                allow_default_fallback=False,
+            )
+        else:
+            kb_matches = []
+
+        kb_context = self.kb_retriever.format_context(kb_matches)
+        if is_agronomic:
+            prompt = self._build_text_prompt(
+                query=clean_query,
+                kb_context=kb_context,
+                soil_assessment=soil_assessment,
+                enforce_five_point=enforce_five_point,
+            )
+            mode = "text_diagnosis" if enforce_five_point else "agronomic_chat"
+        else:
+            prompt = self._build_conversational_prompt(
+                query=clean_query,
+                soil_assessment=soil_assessment,
+            )
+            mode = "conversational_chat"
 
         client = self._get_client()
         used_live_api = False
@@ -206,18 +342,25 @@ class CropRouter:
                     config=types.GenerateContentConfig(temperature=0.25),
                 )
                 raw_text = (getattr(api_response, "text", None) or "").strip()
-                if raw_text:
-                    response_text = (
-                        FivePointResponseFormatter.enforce_five_point_format(
-                            raw_text,
-                            fallback_context=kb_matches[0] if kb_matches else None,
-                        )
-                        if enforce_five_point
-                        else raw_text
+                if not raw_text:
+                    raise ValueError("Empty response text returned by Gemini API.")
+                response_text = (
+                    FivePointResponseFormatter.enforce_five_point_format(
+                        raw_text,
+                        fallback_context=kb_matches[0] if kb_matches else None,
                     )
-                    used_live_api = True
+                    if enforce_five_point
+                    else raw_text
+                )
+                used_live_api = True
             except Exception as exc:  # noqa: BLE001
-                error = str(exc)
+                error = f"{type(exc).__name__}: {exc}"
+                logger.exception(
+                    "Gemini API call failed in CropRouter (model=%s, mode=%s): %s",
+                    self.model_name,
+                    mode,
+                    exc,
+                )
 
         if not response_text:
             response_text = self._offline_text_fallback(
@@ -225,13 +368,14 @@ class CropRouter:
                 kb_matches=kb_matches,
                 soil_assessment=soil_assessment,
                 enforce_five_point=enforce_five_point,
+                is_agronomic=is_agronomic,
             )
             if error is None and client is None:
                 error = "GEMINI_API_KEY not configured"
 
         return {
             "response": response_text,
-            "mode": "text_diagnosis" if enforce_five_point else "agronomic_chat",
+            "mode": mode,
             "model": self.model_name,
             "taxonomies": list(SUPPORTED_DATASETS),
             "kb_matches": kb_matches,

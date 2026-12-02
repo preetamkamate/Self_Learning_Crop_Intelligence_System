@@ -13,17 +13,22 @@ from __future__ import annotations
 import ast
 import io
 from pathlib import Path
+import logging
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
 from PIL import Image
 
+import src.modular_vision.pipeline as pipeline_mod
 from src.modular_vision.pipeline import (
+    DEFAULT_MODEL,
     REQUIRED_SECTIONS,
     FivePointResponseFormatter,
     ModularVisionPipeline,
     MultimodalImageEncoder,
+    resolve_gemini_api_key,
+    resolve_gemini_model,
 )
 from src.orchestrator.router import CropRouter
 from src.rag.kb_retriever import SUPPORTED_DATASETS, KnowledgeBaseRetriever
@@ -172,7 +177,9 @@ def test_router_multimodal_gemini_25_flash_with_mock_client():
 
 def test_router_offline_fallback_without_api_key(monkeypatch: pytest.MonkeyPatch):
     """Verify graceful 5-point fallback when GEMINI_API_KEY is unset."""
-    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.setenv("GEMINI_API_KEY", "")
+    monkeypatch.setenv("GOOGLE_API_KEY", "")
+    monkeypatch.setattr(pipeline_mod, "_read_streamlit_secret", lambda _: "")
     router = CropRouter(client=None, model_name="gemini-2.5-flash")
 
     img_result = router.route(
@@ -189,6 +196,112 @@ def test_router_offline_fallback_without_api_key(monkeypatch: pytest.MonkeyPatch
     assert FivePointResponseFormatter.validate_five_point_format(text_diag["response"])
 
 
+def test_greeting_and_conversational_routing_without_corn_fallback(monkeypatch: pytest.MonkeyPatch):
+    """Greetings and casual queries must return a friendly welcome without Corn fallback."""
+    monkeypatch.setenv("GEMINI_API_KEY", "")
+    monkeypatch.setenv("GOOGLE_API_KEY", "")
+    monkeypatch.setattr(pipeline_mod, "_read_streamlit_secret", lambda _: "")
+    router = CropRouter(client=None, model_name="gemini-2.5-flash")
+
+    for greeting in ("hi", "hello", "hey!", "namaste", "good morning", "how do I upload a leaf photo?"):
+        res = router.route(query=greeting)
+        assert res["mode"] == "greeting", f"Expected greeting mode for {greeting!r}"
+        assert res["is_five_point"] is False
+        assert res["kb_matches"] == []
+        assert res["error"] is None
+        lowered = res["response"].lower()
+        assert "upload a leaf photo" in lowered
+        assert "symptom" in lowered
+        assert "npk" in lowered and "ph" in lowered
+        assert "cercospora" not in lowered
+        assert "1. **diagnosis:**" not in lowered
+
+    # Greeting + actual symptom must still route to diagnosis
+    symptom_res = router.route(query="Hi, my corn leaves have rectangular gray spots")
+    assert symptom_res["mode"] == "text_diagnosis"
+    assert symptom_res["is_five_point"] is True
+
+    # General conversational query without symptoms must not dump Corn Cercospora Leaf Spot
+    casual_res = router.route(query="Tell me a quick thought for today")
+    assert casual_res["mode"] == "conversational_chat"
+    assert casual_res["is_five_point"] is False
+    assert casual_res["kb_matches"] == []
+    assert "cercospora" not in casual_res["response"].lower()
+
+
+def test_gemini_config_loads_default_model_and_st_secrets(monkeypatch: pytest.MonkeyPatch):
+    """Verify exact gemini-2.5-flash default and st.secrets loading for Streamlit Cloud."""
+    monkeypatch.setattr(pipeline_mod, "_ENV_LOADED", True)
+    monkeypatch.setenv("GEMINI_API_KEY", "")
+    monkeypatch.setenv("GOOGLE_API_KEY", "")
+    monkeypatch.setenv("GEMINI_MODEL", "")
+
+    import streamlit as st
+
+    # No secrets present -> defaults to exact gemini-2.5-flash
+    monkeypatch.setattr(st, "secrets", {})
+    assert resolve_gemini_model() == "gemini-2.5-flash" == DEFAULT_MODEL
+    assert resolve_gemini_api_key() == ""
+
+    # Top-level st.secrets key
+    monkeypatch.setattr(st, "secrets", {"GEMINI_API_KEY": "  st-top-secret-key  "})
+    assert resolve_gemini_api_key() == "st-top-secret-key"
+
+    # Nested section in st.secrets
+    monkeypatch.setattr(st, "secrets", {"gemini": {"GEMINI_API_KEY": "st-nested-secret-key"}})
+    assert resolve_gemini_api_key() == "st-nested-secret-key"
+
+
+def test_router_text_disease_invokes_gemini_25_flash_with_five_datasets():
+    """Verify crop disease text queries invoke gemini-2.5-flash with 5-dataset RAG context."""
+    mock_client = MagicMock()
+    mock_client.models.generate_content.return_value = SimpleNamespace(
+        text=(
+            "1. **Diagnosis:** FGVC8 (Apple) — Apple Scab\n"
+            "2. **Reason:** Venturia inaequalis fungal spores during cool wet spring weather.\n"
+            "3. **Chemical Solution:** Mancozeb 75% WP (2.5 g/L) or Captan 50% WP (2 g/L).\n"
+            "4. **Organic Solution:** Wettable sulfur (2-3 g/L) and autumn urea leaf litter spray.\n"
+            "5. **What to do next:** Rake fallen orchard leaves and prune canopy for airflow."
+        )
+    )
+
+    router = CropRouter(client=mock_client, model_name="gemini-2.5-flash")
+    result = router.route(
+        query="Diagnose olive-green velvety scab spots on apple leaves",
+        soil_params={"n": 65, "p": 35, "k": 50, "ph": 6.2},
+    )
+
+    mock_client.models.generate_content.assert_called_once()
+    call_kwargs = mock_client.models.generate_content.call_args.kwargs
+    assert call_kwargs["model"] == "gemini-2.5-flash"
+    prompt_sent = call_kwargs["contents"]
+    for ds in SUPPORTED_DATASETS:
+        assert ds in prompt_sent
+    assert "N: 65.0" in prompt_sent
+    assert result["used_live_api"] is True
+    assert result["mode"] == "text_diagnosis"
+    assert result["is_five_point"] is True
+    assert FivePointResponseFormatter.validate_five_point_format(result["response"])
+
+
+def test_router_logs_exact_error_and_falls_back_on_api_exception(caplog: pytest.LogCaptureFixture):
+    """Verify API exceptions log exact error and cleanly trigger Grounded KB Fallback."""
+    mock_client = MagicMock()
+    mock_client.models.generate_content.side_effect = RuntimeError("404 NOT_FOUND: model unavailable")
+
+    router = CropRouter(client=mock_client, model_name="gemini-2.5-flash")
+    with caplog.at_level(logging.ERROR):
+        result = router.route(
+            query="Diagnose rectangular gray lesions on corn leaves",
+            image=_make_sample_image(),
+        )
+
+    assert result["used_live_api"] is False
+    assert result["is_five_point"] is True
+    assert "404 NOT_FOUND: model unavailable" in (result["error"] or "")
+    assert "404 NOT_FOUND: model unavailable" in caplog.text
+
+
 def test_streamlit_ui_structure_and_clean_branding():
     """Verify interface/app.py syntax, required UI controls, and clean branding."""
     app_path = ROOT_DIR / "interface" / "app.py"
@@ -198,6 +311,8 @@ def test_streamlit_ui_structure_and_clean_branding():
     assert "Crop Intelligence System" in source
     assert "accept_file=True" in source
     assert 'st.popover("⋮"' in source
+    assert "Conversational Assistant" in source
+    assert "API Fallback Details" in source
 
     forbidden_terms = ("semester", "b.e. project", "lead ai/ml", "preetam", "student")
     lowered = source.lower()

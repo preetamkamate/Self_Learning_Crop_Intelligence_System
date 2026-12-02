@@ -515,6 +515,7 @@ class KnowledgeBaseRetriever:
         query: str,
         crop_hint: Optional[str] = None,
         top_k: int = 3,
+        allow_default_fallback: bool = True,
     ) -> List[Dict[str, Any]]:
         """Rank and retrieve the top-k relevant entries across the 5 datasets."""
         combined_query = f"{query or ''} {crop_hint or ''}".strip().lower()
@@ -545,6 +546,8 @@ class KnowledgeBaseRetriever:
         scored.sort(key=lambda item: item[0], reverse=True)
 
         if not scored:
+            if not allow_default_fallback:
+                return []
             # Always return balanced ICAR + IIHR general grounding when query is generic
             defaults = [
                 entry.to_dict()

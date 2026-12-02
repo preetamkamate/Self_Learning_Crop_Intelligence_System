@@ -7,20 +7,28 @@ a strict 5-point diagnostic output format.
 """
 from __future__ import annotations
 
+from collections.abc import Mapping
 import hashlib
 import io
 import json
+import logging
 import os
 import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple, Union
 
+from dotenv import load_dotenv
 from google import genai
 from google.genai import types
 from PIL import Image, ImageOps
 
 from src.rag.kb_retriever import SUPPORTED_DATASETS
+
+logger = logging.getLogger(__name__)
+
+ROOT_DIR = Path(__file__).resolve().parent.parent.parent
+_ENV_LOADED = False
 
 REQUIRED_SECTIONS: Tuple[str, ...] = (
     "Diagnosis",
@@ -31,6 +39,86 @@ REQUIRED_SECTIONS: Tuple[str, ...] = (
 )
 
 DEFAULT_MODEL = "gemini-2.5-flash"
+
+
+def _clean_config_value(value: Optional[str]) -> str:
+    """Strip surrounding whitespace and quotes from env/secret values."""
+    if not value:
+        return ""
+    return value.strip().strip('"').strip("'")
+
+
+def load_environment() -> None:
+    """Load `.env` from repository root or working directory without overriding env vars."""
+    global _ENV_LOADED
+    if _ENV_LOADED:
+        return
+    env_path = ROOT_DIR / ".env"
+    if env_path.is_file():
+        load_dotenv(dotenv_path=env_path, override=False)
+    load_dotenv(override=False)
+    _ENV_LOADED = True
+
+
+def _read_streamlit_secret(key: str) -> str:
+    """Safely read a string secret from Streamlit `st.secrets` (top-level or 1-level nested)."""
+    try:
+        import streamlit as st
+
+        secrets = getattr(st, "secrets", None)
+        if secrets is None:
+            return ""
+        try:
+            if key in secrets:
+                val = secrets[key]
+                if isinstance(val, str):
+                    cleaned = _clean_config_value(val)
+                    if cleaned:
+                        return cleaned
+        except Exception:  # noqa: BLE001 - StreamlitSecretNotFoundError when no secrets.toml
+            return ""
+
+        try:
+            for section_val in secrets.values():
+                if isinstance(section_val, Mapping) and key in section_val:
+                    nested = section_val[key]
+                    if isinstance(nested, str):
+                        cleaned = _clean_config_value(nested)
+                        if cleaned:
+                            return cleaned
+        except Exception:  # noqa: BLE001
+            return ""
+    except Exception:  # noqa: BLE001
+        return ""
+    return ""
+
+
+def resolve_gemini_api_key() -> str:
+    """Resolve GEMINI_API_KEY from `.env`/environment first, then `st.secrets`."""
+    load_environment()
+    for env_key in ("GEMINI_API_KEY", "GOOGLE_API_KEY"):
+        val = _clean_config_value(os.getenv(env_key))
+        if val:
+            return val
+    for secret_key in ("GEMINI_API_KEY", "GOOGLE_API_KEY"):
+        val = _read_streamlit_secret(secret_key)
+        if val:
+            return val
+    return ""
+
+
+def resolve_gemini_model(explicit_model: Optional[str] = None) -> str:
+    """Resolve Gemini model name: explicit arg -> env/.env -> st.secrets -> DEFAULT_MODEL."""
+    if explicit_model and explicit_model.strip():
+        return explicit_model.strip()
+    load_environment()
+    env_model = _clean_config_value(os.getenv("GEMINI_MODEL"))
+    if env_model:
+        return env_model
+    secret_model = _read_streamlit_secret("GEMINI_MODEL")
+    if secret_model:
+        return secret_model
+    return DEFAULT_MODEL
 
 
 @dataclass(frozen=True)
@@ -248,16 +336,17 @@ class ModularVisionPipeline:
         model_name: Optional[str] = None,
         encoder: Optional[MultimodalImageEncoder] = None,
     ):
-        self.model_name = model_name or os.getenv("GEMINI_MODEL", DEFAULT_MODEL) or DEFAULT_MODEL
+        self.model_name = resolve_gemini_model(model_name)
         self.encoder = encoder or MultimodalImageEncoder()
         self._client = client
 
     def _get_client(self) -> Optional[genai.Client]:
-        """Lazily construct a Gemini client if GEMINI_API_KEY is available."""
+        """Lazily construct a Gemini client from `.env` or Streamlit `st.secrets`."""
         if self._client is not None:
             return self._client
-        api_key = os.getenv("GEMINI_API_KEY", "").strip()
+        api_key = resolve_gemini_api_key()
         if not api_key:
+            logger.warning("GEMINI_API_KEY not found in environment or st.secrets.")
             return None
         self._client = genai.Client(api_key=api_key)
         return self._client
@@ -332,6 +421,8 @@ class ModularVisionPipeline:
                 config=types.GenerateContentConfig(temperature=0.2),
             )
             raw_text = (getattr(api_response, "text", None) or "").strip()
+            if not raw_text:
+                raise ValueError("Empty response text returned by Gemini Vision API.")
             formatted = FivePointResponseFormatter.enforce_five_point_format(
                 raw_text,
                 fallback_context=fallback_entry,
@@ -344,6 +435,12 @@ class ModularVisionPipeline:
                 "error": None,
             }
         except Exception as exc:  # noqa: BLE001 - graceful resilience on network/API failures
+            error_msg = f"{type(exc).__name__}: {exc}"
+            logger.exception(
+                "Gemini Vision API call failed (model=%s): %s",
+                self.model_name,
+                exc,
+            )
             formatted = FivePointResponseFormatter.enforce_five_point_format(
                 "",
                 fallback_context={
@@ -359,5 +456,5 @@ class ModularVisionPipeline:
                 "image_metadata": encoded.metadata(),
                 "used_live_api": False,
                 "model": self.model_name,
-                "error": str(exc),
+                "error": error_msg,
             }

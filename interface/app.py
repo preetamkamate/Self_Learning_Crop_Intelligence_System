@@ -13,6 +13,7 @@ Features:
 from __future__ import annotations
 
 import html
+import logging
 import sys
 from pathlib import Path
 from typing import Any, Dict, Optional
@@ -25,6 +26,13 @@ if str(ROOT_DIR) not in sys.path:
 
 from src.orchestrator.router import CropRouter
 from src.rag.kb_retriever import KnowledgeBaseRetriever
+
+if not logging.getLogger().handlers:
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+    )
+logger = logging.getLogger(__name__)
 
 st.set_page_config(
     page_title="Crop Intelligence System",
@@ -657,13 +665,44 @@ def _render_welcome() -> None:
             st.session_state.pending_prompt = "Evaluate my current soil NPK and pH parameters and suggest improvements."
 
 
-def _render_assistant_message(content: str, caption: Optional[str] = None) -> None:
+def _format_assistant_caption(result: Dict[str, Any]) -> str:
+    """Build a clean metadata caption reflecting greeting, live Gemini, or fallback mode."""
+    if result.get("mode") == "greeting":
+        return "Conversational Assistant · Ready for leaf photos, symptoms & Soil NPK"
+
+    datasets_used = ", ".join(
+        dict.fromkeys(m["dataset"] for m in result.get("kb_matches", []) if "dataset" in m)
+    )
+    if result.get("used_live_api"):
+        model_used = result.get("model") or "gemini-2.5-flash"
+        mode_label = (
+            "Live Gemini 2.5 Flash"
+            if model_used == "gemini-2.5-flash"
+            else f"Live Gemini ({model_used})"
+        )
+    else:
+        mode_label = "Grounded KB Fallback"
+
+    caption_parts = [f"Engine: {mode_label}"]
+    if datasets_used:
+        caption_parts.append(f"Sources: {datasets_used}")
+    return " · ".join(caption_parts)
+
+
+def _render_assistant_message(
+    content: str,
+    caption: Optional[str] = None,
+    error_detail: Optional[str] = None,
+) -> None:
     """Render assistant response inside a high-contrast mint/slate card."""
     with st.chat_message("assistant"):
         st.markdown(content)
         if caption:
             safe_caption = html.escape(caption)
             st.markdown(f'<div class="cis-assistant-meta">{safe_caption}</div>', unsafe_allow_html=True)
+        if error_detail:
+            with st.expander("API Fallback Details", expanded=False):
+                st.code(error_detail, language="text")
 
 
 def _render_user_message(content: str, image_bytes: Optional[bytes] = None) -> None:
@@ -703,26 +742,32 @@ def _process_turn(prompt_text: str, image_bytes: Optional[bytes]) -> None:
                 crop_hint=st.session_state.crop_hint.strip() or None,
             )
 
-        datasets_used = ", ".join(
-            dict.fromkeys(m["dataset"] for m in result.get("kb_matches", []) if "dataset" in m)
-        )
-        mode_label = "Live Gemini 2.5 Flash" if result.get("used_live_api") else "Grounded KB Fallback"
-        caption_parts = [f"Engine: {mode_label}"]
-        if datasets_used:
-            caption_parts.append(f"Sources: {datasets_used}")
-        caption_text = " · ".join(caption_parts)
+        caption_text = _format_assistant_caption(result)
+        error_detail: Optional[str] = None
+        if not result.get("used_live_api") and result.get("error"):
+            error_detail = str(result["error"])
+            logger.warning(
+                "Serving fallback response (mode=%s, model=%s): %s",
+                result.get("mode"),
+                result.get("model"),
+                error_detail,
+            )
 
         st.markdown(result["response"])
         st.markdown(
             f'<div class="cis-assistant-meta">{html.escape(caption_text)}</div>',
             unsafe_allow_html=True,
         )
+        if error_detail:
+            with st.expander("API Fallback Details", expanded=False):
+                st.code(error_detail, language="text")
 
     st.session_state.messages.append(
         {
             "role": "assistant",
             "content": result["response"],
             "caption": caption_text,
+            "error_detail": error_detail,
         }
     )
 
@@ -739,7 +784,11 @@ def main() -> None:
         if msg["role"] == "user":
             _render_user_message(msg["content"], msg.get("image_bytes"))
         else:
-            _render_assistant_message(msg["content"], msg.get("caption"))
+            _render_assistant_message(
+                msg["content"],
+                msg.get("caption"),
+                msg.get("error_detail"),
+            )
 
     # Fixed bottom chat input with embedded + attachment button & drag-and-drop support
     submission = st.chat_input(
