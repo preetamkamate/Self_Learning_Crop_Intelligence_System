@@ -305,9 +305,11 @@ def test_router_text_disease_invokes_primary_model_with_five_datasets():
 
 
 def test_multimodal_and_text_model_fallback_on_503_and_429(monkeypatch: pytest.MonkeyPatch):
-    """Verify 503 ServerError & 429 ClientError automatically step through GEMINI_MODEL_CHAIN with 1.5s backoff."""
+    """Verify 503 ServerError & 429 ClientError automatically step through GEMINI_MODEL_CHAIN with 0.5s backoff."""
     sleep_calls: list[float] = []
     monkeypatch.setattr(config_mod.time, "sleep", lambda secs: sleep_calls.append(secs))
+
+    assert config_mod.DEFAULT_FALLBACK_BACKOFF_SECONDS == 0.5
 
     # 1. Multimodal image upload: 503 on 3.5-flash-lite -> succeeds on 3.1-flash-lite
     err_503 = genai_errors.ServerError(
@@ -331,7 +333,7 @@ def test_multimodal_and_text_model_fallback_on_503_and_429(monkeypatch: pytest.M
 
     assert img_res["used_live_api"] is True
     assert img_res["model"] == "gemini-3.1-flash-lite"
-    assert sleep_calls == [1.5]
+    assert sleep_calls == [0.5]
     tried_models = [c.kwargs["model"] for c in vision_client.models.generate_content.call_args_list]
     assert tried_models == ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]
 
@@ -358,7 +360,7 @@ def test_multimodal_and_text_model_fallback_on_503_and_429(monkeypatch: pytest.M
 
     assert text_res["used_live_api"] is True
     assert text_res["model"] == "gemini-3.6-flash"
-    assert sleep_calls == [1.5, 1.5]
+    assert sleep_calls == [0.5, 0.5]
     tried_text_models = [c.kwargs["model"] for c in text_client.models.generate_content.call_args_list]
     assert tried_text_models == ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.6-flash"]
 
@@ -390,7 +392,7 @@ def test_router_logs_exact_error_and_falls_back_on_api_exception(
 
 
 def test_streamlit_ui_structure_and_clean_branding():
-    """Verify interface/app.py syntax, wide layout, responsive image/input CSS, and clean branding."""
+    """Verify interface/app.py syntax, wide layout, high-contrast chat CSS, and clean branding."""
     app_path = ROOT_DIR / "interface" / "app.py"
     source = app_path.read_text(encoding="utf-8")
 
@@ -400,7 +402,11 @@ def test_streamlit_ui_structure_and_clean_branding():
     assert ".stImage img" in source
     assert "object-fit: cover" in source
     assert "border-radius: 24px" in source
-    assert "#10B981" in source
+    assert "#065f46" in source
+    assert "#111827" in source
+    assert "#10b981" in source
+    assert "#6b7280" in source
+    assert "opacity: 1 !important" in source
     assert "accept_file=True" in source
     assert 'st.popover("⋮"' in source
     assert "Conversational Assistant" in source

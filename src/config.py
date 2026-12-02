@@ -39,7 +39,7 @@ MODEL_DISPLAY_NAMES: Dict[str, str] = {
     "gemini-3.8-flash": "Gemini 3.8 Flash",
 }
 
-DEFAULT_FALLBACK_BACKOFF_SECONDS = 1.5
+DEFAULT_FALLBACK_BACKOFF_SECONDS = 0.5
 RETRYABLE_CLIENT_ERROR_CODES = frozenset({404, 429})
 
 

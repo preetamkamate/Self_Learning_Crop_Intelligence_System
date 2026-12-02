@@ -29,7 +29,7 @@ from interface.motion_layer import (
     render_farm_backdrop,
     render_farm_hero,
 )
-from src.config import DEFAULT_MODEL, format_model_display_name
+from src.config import DEFAULT_MODEL
 from src.orchestrator.router import CropRouter
 from src.rag.kb_retriever import KnowledgeBaseRetriever
 
@@ -236,12 +236,14 @@ st.markdown(
     /* Welcome Hero Card */
     .cis-welcome {
         text-align: center;
-        background: linear-gradient(135deg, #FFFFFF 0%, #F0FDF4 100%);
-        border: 1px solid #A7F3D0;
+        background: #ffffff !important;
+        background-color: #ffffff !important;
+        opacity: 1 !important;
+        border: 1.5px solid #10b981 !important;
         border-radius: 16px;
         padding: 2rem 1.25rem;
         margin: 0.75rem 0 1.1rem 0;
-        box-shadow: 0 6px 20px rgba(16, 185, 129, 0.08);
+        box-shadow: 0 6px 20px rgba(16, 185, 129, 0.10);
     }
 
     .cis-welcome-pill {
@@ -356,59 +358,78 @@ st.markdown(
         color: #FFFFFF !important;
     }
 
-    /* Chat Message Containers */
+    /* Chat Message Containers — opaque, high-contrast cards over farm wallpaper */
     [data-testid="stChatMessage"] {
-        background: transparent !important;
-        padding: 0.4rem 0 !important;
-        border: none !important;
+        padding: 0.9rem 1.15rem !important;
+        border-radius: 16px !important;
+        margin-bottom: 0.75rem !important;
+        opacity: 1 !important;
     }
 
-    /* Assistant Message Card: Dark-slate text on mint/off-white card with emerald border */
+    [data-testid="stChatMessage"] [data-testid="stChatMessageContent"] {
+        background: transparent !important;
+        opacity: 1 !important;
+    }
+
+    /* Assistant Response Card: Solid #ffffff with dark charcoal #111827 text & #10b981 border */
     [data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarAssistant"]),
     .cis-assistant-card {
-        background: linear-gradient(180deg, #FFFFFF 0%, #F0FDF4 100%) !important;
-        border: 1.5px solid #10B981 !important;
+        background: #ffffff !important;
+        background-color: #ffffff !important;
+        opacity: 1 !important;
+        border: 1.5px solid #10b981 !important;
         border-radius: 16px !important;
-        padding: 1rem 1.15rem !important;
+        padding: 1rem 1.2rem !important;
         margin-bottom: 0.75rem !important;
-        box-shadow: 0 3px 12px rgba(16, 185, 129, 0.08) !important;
-        color: #1E293B !important;
+        box-shadow: 0 4px 16px rgba(15, 23, 42, 0.08) !important;
+        color: #111827 !important;
     }
 
     [data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarAssistant"]) *,
     .cis-assistant-card * {
-        color: #1E293B !important;
+        color: #111827 !important;
+        opacity: 1 !important;
+    }
+
+    [data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarAssistant"]) strong,
+    [data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarAssistant"]) b,
+    [data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarAssistant"]) h1,
+    [data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarAssistant"]) h2,
+    [data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarAssistant"]) h3,
+    [data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarAssistant"]) h4 {
+        color: #111827 !important;
+        font-weight: 700 !important;
     }
 
     .cis-assistant-meta {
         margin-top: 0.65rem;
         padding-top: 0.5rem;
-        border-top: 1px solid #D1FAE5;
+        border-top: 1px solid #d1fae5;
         font-size: 0.76rem;
-        color: #065F46 !important;
-        font-weight: 500;
+        color: #065f46 !important;
+        font-weight: 600;
+        opacity: 1 !important;
     }
 
-    /* User Message Bubble: Crisp white text on rich forest/emerald gradient */
+    /* User Message Bubble: Solid dark emerald #065f46 with crisp pure white #ffffff text */
     [data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"]),
     .cis-user-bubble {
-        background: linear-gradient(135deg, #059669, #047857) !important;
-        border: 1px solid #065F46 !important;
+        background: #065f46 !important;
+        background-color: #065f46 !important;
+        opacity: 1 !important;
+        border: 1px solid #047857 !important;
         border-radius: 16px !important;
-        padding: 0.9rem 1.15rem !important;
+        padding: 0.95rem 1.2rem !important;
         margin-bottom: 0.75rem !important;
-        box-shadow: 0 4px 12px rgba(4, 120, 87, 0.18) !important;
-        color: #FFFFFF !important;
+        box-shadow: 0 4px 14px rgba(6, 95, 70, 0.25) !important;
+        color: #ffffff !important;
     }
 
-    [data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"]) p,
-    [data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"]) span,
-    [data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"]) strong,
-    [data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"]) div,
+    [data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"]) *,
     .cis-user-bubble,
-    .cis-user-bubble p,
-    .cis-user-bubble span {
-        color: #FFFFFF !important;
+    .cis-user-bubble * {
+        color: #ffffff !important;
+        opacity: 1 !important;
     }
 
     /* Responsive Streamlit images (leaf uploads & banners) without overflow or boxing */
@@ -470,18 +491,20 @@ st.markdown(
         max-width: 100% !important;
         margin: 0 auto !important;
         box-sizing: border-box !important;
-        background-color: #FFFFFF !important;
-        border: 1.5px solid #A7F3D0 !important;
+        background: #ffffff !important;
+        background-color: #ffffff !important;
+        opacity: 1 !important;
+        border: 1.5px solid #10b981 !important;
         border-radius: 24px !important;
-        box-shadow: 0 4px 16px rgba(6, 78, 59, 0.08) !important;
+        box-shadow: 0 4px 16px rgba(6, 78, 59, 0.10) !important;
         padding: 0.35rem 0.65rem !important;
         overflow: hidden !important;
         transition: border-color 0.18s ease, box-shadow 0.18s ease !important;
     }
 
     [data-testid="stBottom"] [data-testid="stChatInput"]:focus-within {
-        border-color: #10B981 !important;
-        box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.18), 0 6px 20px rgba(6, 78, 59, 0.12) !important;
+        border-color: #047857 !important;
+        box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.22), 0 6px 20px rgba(6, 78, 59, 0.14) !important;
     }
 
     /* Strip inner wrapper borders/backgrounds inside stChatInput to prevent clipped rectangles */
@@ -502,17 +525,19 @@ st.markdown(
     [data-testid="stChatInput"] textarea,
     [data-testid="stChatInputTextArea"] {
         background: transparent !important;
-        color: #1E293B !important;
-        caret-color: #059669 !important;
-        -webkit-text-fill-color: #1E293B !important;
+        color: #111827 !important;
+        caret-color: #065f46 !important;
+        -webkit-text-fill-color: #111827 !important;
+        opacity: 1 !important;
         padding: 0.45rem 0.5rem !important;
         line-height: 1.45 !important;
     }
 
     [data-testid="stChatInput"] textarea::placeholder,
     [data-testid="stChatInputTextArea"]::placeholder {
-        color: #64748B !important;
-        -webkit-text-fill-color: #64748B !important;
+        color: #6b7280 !important;
+        -webkit-text-fill-color: #6b7280 !important;
+        opacity: 1 !important;
     }
 
     [data-testid="stChatInput"] button {
@@ -763,8 +788,7 @@ def _format_assistant_caption(result: Dict[str, Any]) -> str:
         dict.fromkeys(m["dataset"] for m in result.get("kb_matches", []) if "dataset" in m)
     )
     if result.get("used_live_api"):
-        model_used = result.get("model") or DEFAULT_MODEL
-        mode_label = format_model_display_name(model_used)
+        mode_label = result.get("model") or DEFAULT_MODEL
     else:
         mode_label = "Grounded KB Fallback"
 
