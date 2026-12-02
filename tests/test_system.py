@@ -391,6 +391,45 @@ def test_router_logs_exact_error_and_falls_back_on_api_exception(
     assert "503 UNAVAILABLE" in caplog.text
 
 
+def test_multi_turn_history_agronomic_prompt_and_emoji_stripping():
+    """Verify recent chat history is sent as multi-turn Content, system prompt bans greetings, and emojis are stripped."""
+    mock_client = MagicMock()
+    mock_client.models.generate_content.return_value = SimpleNamespace(
+        text="🌱 Apply 45 kg/acre Urea (46% N) + 20 kg/acre MOP at 40 days after planting. 🌾"
+    )
+
+    history = [
+        {"role": "user", "content": "40 days sugarance nutrition"},
+        {"role": "assistant", "content": "At 40 days, sugarcane enters tillering and needs nitrogen and potash."},
+    ]
+    router = CropRouter(client=mock_client, model_name="gemini-3.5-flash-lite")
+    result = router.route(
+        query="tell me that nutrition i need to give now",
+        soil_params={"n": 60, "p": 30, "k": 35, "ph": 6.6},
+        history=history,
+    )
+
+    assert result["used_live_api"] is True
+    assert result["mode"] == "agronomic_chat"
+    assert "🌱" not in result["response"]
+    assert "🌾" not in result["response"]
+    assert "45 kg/acre Urea" in result["response"]
+
+    call_kwargs = mock_client.models.generate_content.call_args.kwargs
+    contents = call_kwargs["contents"]
+    assert isinstance(contents, list)
+    assert len(contents) == 3  # 2 history turns + current follow-up turn
+    assert contents[0].role == "user"
+    assert "sugarance" in contents[0].parts[0].text
+    assert contents[1].role == "model"
+    assert contents[2].role == "user"
+    assert "tell me that nutrition i need to give now" in contents[2].parts[0].text
+
+    sys_inst = call_kwargs["config"].system_instruction
+    assert "NEVER start your response with greetings" in sys_inst
+    assert "Do NOT output any Unicode emojis" in sys_inst
+
+
 def test_streamlit_ui_structure_and_clean_branding():
     """Verify interface/app.py syntax, wide layout, high-contrast chat CSS, and clean branding."""
     app_path = ROOT_DIR / "interface" / "app.py"
@@ -407,6 +446,9 @@ def test_streamlit_ui_structure_and_clean_branding():
     assert "#10b981" in source
     assert "#6b7280" in source
     assert "opacity: 1 !important" in source
+    assert "history=recent_history" in source
+    for raw_emoji in ("🌽", "🍎", "🧪"):
+        assert raw_emoji not in source, f"Raw emoji {raw_emoji} should not appear in UI buttons"
     assert "accept_file=True" in source
     assert 'st.popover("⋮"' in source
     assert "Conversational Assistant" in source

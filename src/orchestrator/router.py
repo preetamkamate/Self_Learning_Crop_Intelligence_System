@@ -20,9 +20,12 @@ from PIL import Image
 from src.config import (
     DEFAULT_FALLBACK_BACKOFF_SECONDS,
     GEMINI_MODEL_CHAIN,
+    build_multiturn_contents,
     generate_content_with_fallback,
+    normalize_conversation_history,
     resolve_gemini_api_key,
     resolve_gemini_model,
+    strip_emojis,
 )
 from src.modular_vision.pipeline import (
     FivePointResponseFormatter,
@@ -45,13 +48,39 @@ DIAGNOSIS_KEYWORDS_RE = re.compile(
 
 AGRONOMIC_KEYWORDS_RE = re.compile(
     r"\b("
-    r"soil|npk|nitrogen|phosphorus|potassium|ph|fertiliz\w*|urea|dap|mop|"
+    r"soil|npk|nitrogen|phosphorus|potassium|ph|fertiliz\w*|urea|dap|mop|ssp|"
     r"compost|manure|lime|gypsum|crop\w*|corn|maize|apple|cassava|rice|paddy|"
-    r"tomato|chilli|pepper|mango|banana|wheat|icar|iihr|plantvillage|fgvc8|"
-    r"nutrient\w*|deficien\w*|irrigation|harvest|sowing|seed\w*|organic|yield|"
-    r"horticultur\w*|agronom\w*|plant\w*|leaf|leaves|foliage"
+    r"tomato|chilli|pepper|mango|banana|wheat|sugarcane|sugarance|cotton|soybean|"
+    r"potato|onion|icar|iihr|plantvillage|fgvc8|nutrient\w*|nutrition\w*|"
+    r"deficien\w*|irrigation|harvest|sowing|seed\w*|organic|yield|horticultur\w*|"
+    r"agronom\w*|plant\w*|leaf|leaves|foliage|dose|dosage|micronutrient\w*|"
+    r"zinc|boron|iron|magnesium|calcium|sulphur|sulfur|potash|foliar|acre|"
+    r"hectare|basal|top.?dress\w*|growth|stage"
     r")\b",
     flags=re.IGNORECASE,
+)
+
+AGRONOMIC_SYSTEM_INSTRUCTION = (
+    "You are the Crop Intelligence System agricultural advisor grounded in PlantVillage (Corn), "
+    "FGVC8 (Apple), Cassava Leaf Disease, ICAR Research, and IIHR Advisory.\n"
+    "RULES:\n"
+    "- NEVER start your response with greetings or filler such as 'Hello!', 'Hello there!', 'Hi!', "
+    "or 'I am your Crop Intelligence System assistant'. Answer the farmer's question directly from the first word.\n"
+    "- Read the full conversation history carefully so follow-up questions keep context of the active crop, "
+    "growth stage (e.g., days after planting), symptoms, and prior advice.\n"
+    "- Ground every recommendation in the user's active Soil Health NPK and pH telemetry (N, P, K in kg/ha and pH).\n"
+    "- Provide concrete, actionable agronomic guidance: exact fertilizer/nutrient formulations "
+    "(e.g., Urea, DAP, SSP, MOP, ZnSO4, Boron), specific dosages per acre and/or per hectare "
+    "(kg/acre, kg/ha, g/L, mL/L), application timing/split schedule, and ICAR/IIHR best practices.\n"
+    "- Do NOT output any Unicode emojis anywhere in your response; use plain text and standard Markdown formatting only."
+)
+
+CONVERSATIONAL_SYSTEM_INSTRUCTION = (
+    "You are the Crop Intelligence System agricultural assistant.\n"
+    "Respond directly and concisely without repetitive greetings such as 'Hello there!'.\n"
+    "Use prior conversation turns to maintain context. When helpful, briefly mention uploading a leaf photo "
+    "with the `+` button, describing crop symptoms, or adjusting Soil Health NPK/pH in the top-right menu.\n"
+    "Do NOT output any Unicode emojis anywhere in your response; use plain text and standard Markdown formatting only."
 )
 
 GREETING_PHRASE_RE = re.compile(
@@ -155,18 +184,15 @@ class CropRouter:
 
     @staticmethod
     def _build_conversational_prompt(query: str, soil_assessment: Dict[str, Any]) -> str:
-        """Construct a natural conversational prompt when no disease/image context is present."""
+        """Construct a concise conversational prompt when no disease/image context is present."""
         taxonomies = ", ".join(SUPPORTED_DATASETS)
         return (
-            "You are the friendly Crop Intelligence System agricultural assistant.\n"
             f"Supported reference taxonomies: {taxonomies}.\n"
             f"Current user Soil NPK/pH settings: N={soil_assessment['n']} kg/ha, "
             f"P={soil_assessment['p']} kg/ha, K={soil_assessment['k']} kg/ha, pH={soil_assessment['ph']}.\n\n"
             f"User Message: {query}\n\n"
-            "Respond naturally, warmly, and concisely in plain conversation. "
-            "Do NOT use a 5-point disease diagnosis template unless the user asks about a crop symptom or disease. "
-            "When helpful, briefly mention they can upload a leaf photo via the `+` button, describe crop symptoms, "
-            "or adjust Soil Health NPK/pH values in the top-right `⋮` menu."
+            "Answer directly and concisely without starting with 'Hello there!' or repeating an introduction. "
+            "Do NOT use a 5-point disease diagnosis template unless the user asks about a crop symptom or disease."
         )
 
     def _build_text_prompt(
@@ -179,14 +205,13 @@ class CropRouter:
         """Construct grounded agronomic prompt for text-only Gemini routing."""
         taxonomies = ", ".join(SUPPORTED_DATASETS)
         soil_summary = (
-            f"Soil Parameters -> N: {soil_assessment['n']} kg/ha ({soil_assessment['n_status']}), "
+            f"Active Soil Health -> N: {soil_assessment['n']} kg/ha ({soil_assessment['n_status']}), "
             f"P: {soil_assessment['p']} kg/ha ({soil_assessment['p_status']}), "
             f"K: {soil_assessment['k']} kg/ha ({soil_assessment['k_status']}), "
             f"pH: {soil_assessment['ph']} ({soil_assessment['ph_status']}).\n"
             f"Soil Notes: {' '.join(soil_assessment['recommendations'])}"
         )
         base = (
-            "You are the Crop Intelligence System agricultural advisor.\n"
             f"Reference taxonomies: {taxonomies}.\n"
             f"{soil_summary}\n\n"
             f"ICAR / IIHR / Dataset Context:\n{kb_context}\n\n"
@@ -194,7 +219,7 @@ class CropRouter:
         )
         if enforce_five_point:
             return base + (
-                "Respond STRICTLY using the exact 5 numbered points below:\n"
+                "Respond directly (no greeting) and STRICTLY using the exact 5 numbered points below:\n"
                 "1. **Diagnosis:** <identified condition/issue>\n"
                 "2. **Reason:** <agronomic, pathogen, or nutrient cause>\n"
                 "3. **Chemical Solution:** <targeted chemical control & safe dosage>\n"
@@ -202,8 +227,9 @@ class CropRouter:
                 "5. **What to do next:** <monitoring, prevention, and follow-up>"
             )
         return base + (
-            "Provide a clear, practical, science-backed agronomic answer grounded in the soil "
-            "parameters and ICAR/IIHR context above."
+            "Answer directly (do NOT open with 'Hello!' or 'Hello there!'). Provide concrete, "
+            "stage-specific fertilizer/NPK recommendations, exact dosages per acre and/or hectare, "
+            "and ICAR/IIHR best practices tailored to the active crop and Soil Health NPK/pH values above."
         )
 
     def _offline_text_fallback(
@@ -250,11 +276,16 @@ class CropRouter:
         image: Optional[Union[Image.Image, bytes, bytearray, str, Path]] = None,
         soil_params: Optional[Dict[str, float]] = None,
         crop_hint: Optional[str] = None,
+        history: Optional[List[Dict[str, Any]]] = None,
     ) -> Dict[str, Any]:
         """
-        Route a farmer query (with optional image and soil NPK/pH config) to Gemini.
+        Route a farmer query (with optional image, soil NPK/pH config, and history) to Gemini.
         """
         clean_query = (query or "").strip()
+        normalized_history = normalize_conversation_history(history, max_turns=6)
+        recent_user_context = " ".join(
+            msg["content"] for msg in normalized_history if msg["role"] == "user"
+        )[-600:]
         params = soil_params or {}
         soil_assessment = self.kb_retriever.get_soil_advisory(
             n=float(params.get("n", 90.0)),
@@ -265,7 +296,7 @@ class CropRouter:
 
         # 1. Multimodal Image Path -> always strict 5-point diagnosis
         if image is not None:
-            kb_query = clean_query or crop_hint or "crop leaf disease diagnosis"
+            kb_query = clean_query or crop_hint or recent_user_context or "crop leaf disease diagnosis"
             kb_matches = self.kb_retriever.retrieve(kb_query, crop_hint=crop_hint, top_k=3)
             kb_context = self.kb_retriever.format_context(kb_matches)
             vision_out = self.vision_pipeline.analyze(
@@ -274,6 +305,7 @@ class CropRouter:
                 kb_context=kb_context,
                 soil_assessment=soil_assessment,
                 fallback_entry=kb_matches[0] if kb_matches else None,
+                history=normalized_history,
             )
             response_text = vision_out["response"]
             return {
@@ -306,18 +338,23 @@ class CropRouter:
 
         # 3. Text-Only Diagnosis, Agronomic Advisory, or General Conversational Query
         enforce_five_point = self._is_diagnosis_query(clean_query)
-        is_agronomic = enforce_five_point or self._is_agronomic_query(clean_query)
+        has_agronomic_history = bool(recent_user_context) and (
+            self._is_agronomic_query(recent_user_context)
+            or self._is_diagnosis_query(recent_user_context)
+        )
+        is_agronomic = enforce_five_point or self._is_agronomic_query(clean_query) or has_agronomic_history
+        retrieval_query = f"{recent_user_context} {clean_query}".strip() if has_agronomic_history else clean_query
 
         if enforce_five_point:
             kb_matches = self.kb_retriever.retrieve(
-                clean_query,
+                retrieval_query,
                 crop_hint=crop_hint,
                 top_k=3,
                 allow_default_fallback=True,
             )
         elif is_agronomic:
             kb_matches = self.kb_retriever.retrieve(
-                clean_query,
+                retrieval_query,
                 crop_hint=crop_hint,
                 top_k=3,
                 allow_default_fallback=False,
@@ -333,12 +370,14 @@ class CropRouter:
                 soil_assessment=soil_assessment,
                 enforce_five_point=enforce_five_point,
             )
+            system_instruction = AGRONOMIC_SYSTEM_INSTRUCTION
             mode = "text_diagnosis" if enforce_five_point else "agronomic_chat"
         else:
             prompt = self._build_conversational_prompt(
                 query=clean_query,
                 soil_assessment=soil_assessment,
             )
+            system_instruction = CONVERSATIONAL_SYSTEM_INSTRUCTION
             mode = "conversational_chat"
 
         client = self._get_client()
@@ -349,15 +388,22 @@ class CropRouter:
 
         if client is not None:
             try:
+                contents = build_multiturn_contents(
+                    current_prompt=prompt,
+                    history=normalized_history,
+                )
                 api_response, active_model = generate_content_with_fallback(
                     client=client,
-                    contents=prompt,
-                    config=types.GenerateContentConfig(temperature=0.25),
+                    contents=contents,
+                    config=types.GenerateContentConfig(
+                        temperature=0.25,
+                        system_instruction=system_instruction,
+                    ),
                     primary_model=self.model_name,
                     model_chain=self.model_chain,
                     backoff_seconds=self.backoff_seconds,
                 )
-                raw_text = (getattr(api_response, "text", None) or "").strip()
+                raw_text = strip_emojis(getattr(api_response, "text", None) or "")
                 response_text = (
                     FivePointResponseFormatter.enforce_five_point_format(
                         raw_text,

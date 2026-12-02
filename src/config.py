@@ -12,11 +12,13 @@ from collections.abc import Mapping, Sequence
 import logging
 import os
 from pathlib import Path
+import re
 import time
 from typing import Any, Dict, List, Optional, Tuple
 
 from dotenv import load_dotenv
 from google.genai import errors as genai_errors
+from google.genai import types
 
 logger = logging.getLogger(__name__)
 
@@ -41,6 +43,79 @@ MODEL_DISPLAY_NAMES: Dict[str, str] = {
 
 DEFAULT_FALLBACK_BACKOFF_SECONDS = 0.5
 RETRYABLE_CLIENT_ERROR_CODES = frozenset({404, 429})
+
+EMOJI_GLYPH_RE = re.compile(r"[\U0001F300-\U0001FAFF\u2600-\u27BF\uFE0F\u200D]+")
+
+
+def strip_emojis(text: str) -> str:
+    """Remove raw Unicode emojis that can render as black boxes while preserving formatting."""
+    if not text:
+        return ""
+    cleaned = EMOJI_GLYPH_RE.sub("", text)
+    return re.sub(r"[ \t]{2,}", " ", cleaned).strip()
+
+
+def normalize_conversation_history(
+    history: Optional[Sequence[Mapping[str, Any]]],
+    max_turns: int = 6,
+    max_chars_per_message: int = 1500,
+) -> List[Dict[str, str]]:
+    """
+    Normalize recent chat history into ordered Gemini-compatible role/content dicts.
+
+    Retains up to `max_turns` turns (2 * max_turns messages) excluding greeting/empty entries.
+    """
+    if not history:
+        return []
+    normalized: List[Dict[str, str]] = []
+    max_messages = max(2, max_turns * 2)
+    for item in history[-max_messages:]:
+        if not isinstance(item, Mapping):
+            continue
+        raw_role = str(item.get("role") or "").strip().lower()
+        if raw_role not in {"user", "assistant", "model"}:
+            continue
+        role = "model" if raw_role in {"assistant", "model"} else "user"
+        text = str(item.get("content") or "").strip()
+        if not text:
+            continue
+        if len(text) > max_chars_per_message:
+            text = text[: max_chars_per_message - 3].rstrip() + "..."
+        normalized.append({"role": role, "content": text})
+    return normalized
+
+
+def build_multiturn_contents(
+    current_prompt: str,
+    history: Optional[Sequence[Mapping[str, Any]]] = None,
+    image_part: Optional[types.Part] = None,
+) -> Any:
+    """
+    Build `contents` for `client.models.generate_content`.
+
+    When `history` is empty, returns the lightweight single-turn format (`str` for text,
+    `[image_part, prompt]` for multimodal). When `history` is present, returns a list of
+    `types.Content` objects preserving user/model conversation turns.
+    """
+    turns = normalize_conversation_history(history)
+    if not turns:
+        if image_part is not None:
+            return [image_part, current_prompt]
+        return current_prompt
+
+    contents: List[types.Content] = [
+        types.Content(
+            role=turn["role"],
+            parts=[types.Part.from_text(text=turn["content"])],
+        )
+        for turn in turns
+    ]
+    current_parts: List[types.Part] = []
+    if image_part is not None:
+        current_parts.append(image_part)
+    current_parts.append(types.Part.from_text(text=current_prompt))
+    contents.append(types.Content(role="user", parts=current_parts))
+    return contents
 
 
 def _clean_config_value(value: Optional[str]) -> str:

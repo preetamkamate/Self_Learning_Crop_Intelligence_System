@@ -29,7 +29,7 @@ from interface.motion_layer import (
     render_farm_backdrop,
     render_farm_hero,
 )
-from src.config import DEFAULT_MODEL
+from src.config import DEFAULT_MODEL, strip_emojis
 from src.orchestrator.router import CropRouter
 from src.rag.kb_retriever import KnowledgeBaseRetriever
 
@@ -360,19 +360,27 @@ st.markdown(
 
     /* Chat Message Containers — opaque, high-contrast cards over farm wallpaper */
     [data-testid="stChatMessage"] {
-        padding: 0.9rem 1.15rem !important;
+        background: #ffffff !important;
+        background-color: #ffffff !important;
+        padding: 0.95rem 1.2rem !important;
         border-radius: 16px !important;
         margin-bottom: 0.75rem !important;
         opacity: 1 !important;
+        position: relative !important;
+        z-index: 2 !important;
+        box-shadow: 0 4px 16px rgba(15, 23, 42, 0.08) !important;
     }
 
-    [data-testid="stChatMessage"] [data-testid="stChatMessageContent"] {
+    [data-testid="stChatMessage"] [data-testid="stChatMessageContent"],
+    [data-testid="stChatMessage"] [data-testid="stMarkdownContainer"] {
         background: transparent !important;
+        background-color: transparent !important;
         opacity: 1 !important;
     }
 
     /* Assistant Response Card: Solid #ffffff with dark charcoal #111827 text & #10b981 border */
     [data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarAssistant"]),
+    [data-testid="stChatMessage"]:has([aria-label="Chat message from assistant"]),
     .cis-assistant-card {
         background: #ffffff !important;
         background-color: #ffffff !important;
@@ -385,7 +393,14 @@ st.markdown(
         color: #111827 !important;
     }
 
+    [data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarAssistant"]) [data-testid="stChatMessageAvatarAssistant"],
+    [data-testid="stChatMessage"]:has([aria-label="Chat message from assistant"]) [data-testid="stChatMessageAvatarAssistant"] {
+        background-color: #10b981 !important;
+        color: #ffffff !important;
+    }
+
     [data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarAssistant"]) *,
+    [data-testid="stChatMessage"]:has([aria-label="Chat message from assistant"]) *,
     .cis-assistant-card * {
         color: #111827 !important;
         opacity: 1 !important;
@@ -396,7 +411,13 @@ st.markdown(
     [data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarAssistant"]) h1,
     [data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarAssistant"]) h2,
     [data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarAssistant"]) h3,
-    [data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarAssistant"]) h4 {
+    [data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarAssistant"]) h4,
+    [data-testid="stChatMessage"]:has([aria-label="Chat message from assistant"]) strong,
+    [data-testid="stChatMessage"]:has([aria-label="Chat message from assistant"]) b,
+    [data-testid="stChatMessage"]:has([aria-label="Chat message from assistant"]) h1,
+    [data-testid="stChatMessage"]:has([aria-label="Chat message from assistant"]) h2,
+    [data-testid="stChatMessage"]:has([aria-label="Chat message from assistant"]) h3,
+    [data-testid="stChatMessage"]:has([aria-label="Chat message from assistant"]) h4 {
         color: #111827 !important;
         font-weight: 700 !important;
     }
@@ -413,6 +434,7 @@ st.markdown(
 
     /* User Message Bubble: Solid dark emerald #065f46 with crisp pure white #ffffff text */
     [data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"]),
+    [data-testid="stChatMessage"]:has([aria-label="Chat message from user"]),
     .cis-user-bubble {
         background: #065f46 !important;
         background-color: #065f46 !important;
@@ -421,11 +443,18 @@ st.markdown(
         border-radius: 16px !important;
         padding: 0.95rem 1.2rem !important;
         margin-bottom: 0.75rem !important;
-        box-shadow: 0 4px 14px rgba(6, 95, 70, 0.25) !important;
+        box-shadow: 0 4px 14px rgba(6, 95, 70, 0.28) !important;
+        color: #ffffff !important;
+    }
+
+    [data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"]) [data-testid="stChatMessageAvatarUser"],
+    [data-testid="stChatMessage"]:has([aria-label="Chat message from user"]) [data-testid="stChatMessageAvatarUser"] {
+        background-color: #047857 !important;
         color: #ffffff !important;
     }
 
     [data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"]) *,
+    [data-testid="stChatMessage"]:has([aria-label="Chat message from user"]) *,
     .cis-user-bubble,
     .cis-user-bubble * {
         color: #ffffff !important;
@@ -673,7 +702,7 @@ def _render_header() -> None:
         st.markdown(
             f"""
             <div class="cis-header-anchor">
-                <div class="cis-title">🌱 Crop Intelligence System</div>
+                <div class="cis-title">Crop Intelligence System</div>
                 <div class="cis-subtitle">
                     Gemini 3.5 Flash-Lite · PlantVillage (Corn) · FGVC8 (Apple) · Cassava · ICAR · IIHR
                 </div>
@@ -769,13 +798,13 @@ def _render_welcome() -> None:
     c1, c2, c3 = st.columns(3)
     with c1:
         st.markdown('<span class="cis-chips-anchor"></span>', unsafe_allow_html=True)
-        if st.button("🌽 Corn Gray Leaf Spot", use_container_width=True):
+        if st.button("Corn Gray Leaf Spot", use_container_width=True):
             st.session_state.pending_prompt = "Diagnose rectangular gray lesions on corn leaves and advise treatment."
     with c2:
-        if st.button("🍎 Apple Scab Plan", use_container_width=True):
+        if st.button("Apple Scab Plan", use_container_width=True):
             st.session_state.pending_prompt = "Diagnose olive-green velvety scab spots on apple leaves."
     with c3:
-        if st.button("🧪 Evaluate Soil NPK & pH", use_container_width=True):
+        if st.button("Evaluate Soil NPK & pH", use_container_width=True):
             st.session_state.pending_prompt = "Evaluate my current soil NPK and pH parameters and suggest improvements."
 
 
@@ -823,8 +852,13 @@ def _render_user_message(content: str, image_bytes: Optional[bytes] = None) -> N
 
 
 def _process_turn(prompt_text: str, image_bytes: Optional[bytes]) -> None:
-    """Execute routing via Gemini fallback chain + ICAR/IIHR KB and append messages."""
-    display_text = prompt_text.strip() or "Analyze the attached plant image."
+    """Execute multi-turn routing via Gemini fallback chain + ICAR/IIHR KB and append messages."""
+    display_text = strip_emojis(prompt_text.strip()) or "Analyze the attached plant image."
+    recent_history = [
+        {"role": msg["role"], "content": msg["content"]}
+        for msg in st.session_state.messages[-12:]
+        if msg.get("role") in {"user", "assistant"} and msg.get("content")
+    ]
     st.session_state.messages.append(
         {
             "role": "user",
@@ -849,8 +883,10 @@ def _process_turn(prompt_text: str, image_bytes: Optional[bytes]) -> None:
                 image=image_bytes,
                 soil_params=soil_params,
                 crop_hint=st.session_state.crop_hint.strip() or None,
+                history=recent_history,
             )
 
+        clean_response = strip_emojis(result["response"])
         caption_text = _format_assistant_caption(result)
         error_detail: Optional[str] = None
         if not result.get("used_live_api") and result.get("error"):
@@ -862,7 +898,7 @@ def _process_turn(prompt_text: str, image_bytes: Optional[bytes]) -> None:
                 error_detail,
             )
 
-        st.markdown(result["response"])
+        st.markdown(clean_response)
         st.markdown(
             f'<div class="cis-assistant-meta">{html.escape(caption_text)}</div>',
             unsafe_allow_html=True,
@@ -874,7 +910,7 @@ def _process_turn(prompt_text: str, image_bytes: Optional[bytes]) -> None:
     st.session_state.messages.append(
         {
             "role": "assistant",
-            "content": result["response"],
+            "content": clean_response,
             "caption": caption_text,
             "error_detail": error_detail,
         }

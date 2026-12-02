@@ -499,7 +499,7 @@ def render_farm_backdrop(asset_path: Optional[Path] = None) -> None:
 
 def render_farm_hero(
     compact: bool = False,
-    badge_text: str = "🌾 Living Agronomic Landscape · AI Vision & Soil Telemetry",
+    badge_text: str = "Living Agronomic Landscape · AI Vision & Soil Telemetry",
     tag_text: str = "5-Dataset Grounding",
     asset_path: Optional[Path] = None,
 ) -> None:

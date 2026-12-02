@@ -27,10 +27,12 @@ from src.config import (
     GEMINI_MODEL_CHAIN,
     ROOT_DIR,
     _read_streamlit_secret,
+    build_multiturn_contents,
     generate_content_with_fallback,
     load_environment,
     resolve_gemini_api_key,
     resolve_gemini_model,
+    strip_emojis,
 )
 from src.rag.kb_retriever import SUPPORTED_DATASETS
 
@@ -316,6 +318,7 @@ class ModularVisionPipeline:
         kb_context: str = "",
         soil_assessment: Optional[Dict[str, Any]] = None,
         fallback_entry: Optional[Dict[str, Any]] = None,
+        history: Optional[List[Dict[str, Any]]] = None,
     ) -> Dict[str, Any]:
         """Encode image, invoke Gemini with fallback chain, and enforce 5-point output."""
         encoded = self.encoder.encode(image_input)
@@ -343,15 +346,28 @@ class ModularVisionPipeline:
             }
 
         try:
+            contents = build_multiturn_contents(
+                current_prompt=prompt,
+                history=history,
+                image_part=encoded.to_genai_part(),
+            )
+            vision_system = (
+                "You are an expert agricultural plant pathologist. Answer directly using the strict "
+                "5-point format with concrete dosages (g/L, mL/L, kg/ha or kg/acre) and active soil NPK/pH context. "
+                "Never start with greetings like 'Hello there!' and do not use Unicode emojis."
+            )
             api_response, active_model = generate_content_with_fallback(
                 client=client,
-                contents=[encoded.to_genai_part(), prompt],
-                config=types.GenerateContentConfig(temperature=0.2),
+                contents=contents,
+                config=types.GenerateContentConfig(
+                    temperature=0.2,
+                    system_instruction=vision_system,
+                ),
                 primary_model=self.model_name,
                 model_chain=self.model_chain,
                 backoff_seconds=self.backoff_seconds,
             )
-            raw_text = (getattr(api_response, "text", None) or "").strip()
+            raw_text = strip_emojis(getattr(api_response, "text", None) or "")
             formatted = FivePointResponseFormatter.enforce_five_point_format(
                 raw_text,
                 fallback_context=fallback_entry,
