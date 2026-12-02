@@ -42,6 +42,9 @@ archive/
 *.jpg
 *.jpeg
 *.png
+!interface/assets/*.jpg
+!interface/assets/*.jpeg
+!interface/assets/*.png
 *.log
 REAL_PHOTO_GALLERY.md
 DATASET_AUDIT.md

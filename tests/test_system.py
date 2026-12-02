@@ -313,8 +313,55 @@ def test_streamlit_ui_structure_and_clean_branding():
     assert 'st.popover("⋮"' in source
     assert "Conversational Assistant" in source
     assert "API Fallback Details" in source
+    assert "render_farm_backdrop" in source
+    assert "render_farm_hero" in source
+    assert "attach_parallax_controller" in source
 
     forbidden_terms = ("semester", "b.e. project", "lead ai/ml", "preetam", "student")
     lowered = source.lower()
     for term in forbidden_terms:
         assert term not in lowered, f"Forbidden branding term found in UI: {term}"
+
+
+def test_motion_layer_encapsulation_assets_and_animations():
+    """Verify dedicated motion_layer module, farm asset, breakpoints, and animations."""
+    from interface.motion_layer import (
+        DEFAULT_FARM_ASSET,
+        build_motion_styles,
+        load_farm_image_data_uri,
+    )
+
+    motion_path = ROOT_DIR / "interface" / "motion_layer.py"
+    source = motion_path.read_text(encoding="utf-8")
+    ast.parse(source)
+
+    assert DEFAULT_FARM_ASSET.is_file(), "Missing interface/assets/farm_landscape.jpg asset"
+    data_uri = load_farm_image_data_uri()
+    assert data_uri.startswith("data:image/jpeg;base64,")
+
+    css = build_motion_styles()
+    for token in (
+        ".cis-motion-root",
+        ".cis-motion-backdrop",
+        ".cis-motion-hero",
+        "cis-motion-cloud-drift",
+        "cis-motion-crop-sway-a",
+        "cis-motion-crop-sway-b",
+        "cis-motion-farmer-breathe",
+        "cis-motion-tool-swing",
+        "--cis-px-sky",
+        "--cis-px-mid",
+        "--cis-px-fg",
+        "@media (max-width: 1024px)",
+        "@media (max-width: 768px)",
+        "prefers-reduced-motion",
+    ):
+        assert token in css, f"Missing expected motion token: {token}"
+
+    # Verify motion styles do not override global element selectors or .stApp
+    assert "body {" not in css and "html," not in css and ".stApp" not in css
+
+    forbidden_terms = ("semester", "b.e. project", "lead ai/ml", "preetam", "student")
+    lowered = source.lower()
+    for term in forbidden_terms:
+        assert term not in lowered, f"Forbidden branding term found in motion_layer: {term}"

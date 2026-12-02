@@ -24,6 +24,11 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
+from interface.motion_layer import (
+    attach_parallax_controller,
+    render_farm_backdrop,
+    render_farm_hero,
+)
 from src.orchestrator.router import CropRouter
 from src.rag.kb_retriever import KnowledgeBaseRetriever
 
@@ -775,7 +780,9 @@ def _process_turn(prompt_text: str, image_bytes: Optional[bytes]) -> None:
 def main() -> None:
     """Render the Crop Intelligence System conversational UI."""
     _init_session_state()
+    render_farm_backdrop()
     _render_header()
+    render_farm_hero(compact=bool(st.session_state.messages or st.session_state.pending_prompt))
 
     if not st.session_state.messages and not st.session_state.pending_prompt:
         _render_welcome()
@@ -809,6 +816,8 @@ def main() -> None:
         image_bytes = files[0].getvalue() if files else None
         if (text_val and text_val.strip()) or image_bytes is not None:
             _process_turn(text_val or "", image_bytes)
+
+    attach_parallax_controller()
 
 
 if __name__ == "__main__":
