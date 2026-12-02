@@ -5,30 +5,35 @@ Verifies:
 - Zero local `.pt`/`.pth` checkpoint dependencies across `src/` and `interface/`.
 - 5-dataset ICAR/IIHR knowledge base coverage and soil NPK/pH advisory.
 - In-memory multimodal image encoding and strict 5-point diagnostic formatting.
-- Direct Gemini 2.5 Flash routing (with mocked client + offline resilience).
+- Direct Gemini fallback-chain routing (with mocked client + offline resilience).
 - Clean Streamlit UI structure without personal or semester branding.
 """
 from __future__ import annotations
 
 import ast
 import io
-from pathlib import Path
 import logging
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
+from google.genai import errors as genai_errors
 import pytest
 from PIL import Image
 
-import src.modular_vision.pipeline as pipeline_mod
-from src.modular_vision.pipeline import (
+import src.config as config_mod
+from src.config import (
     DEFAULT_MODEL,
+    GEMINI_MODEL_CHAIN,
+    format_model_display_name,
+    resolve_gemini_api_key,
+    resolve_gemini_model,
+)
+from src.modular_vision.pipeline import (
     REQUIRED_SECTIONS,
     FivePointResponseFormatter,
     ModularVisionPipeline,
     MultimodalImageEncoder,
-    resolve_gemini_api_key,
-    resolve_gemini_model,
 )
 from src.orchestrator.router import CropRouter
 from src.rag.kb_retriever import SUPPORTED_DATASETS, KnowledgeBaseRetriever
@@ -108,16 +113,20 @@ def test_soil_advisory_classification():
 
 
 def test_multimodal_image_encoder_normalizes_and_resizes():
-    """Verify RGBA conversion, large-image downscaling, and Gemini Part creation."""
-    encoder = MultimodalImageEncoder(max_dimension=512)
-    large_rgba = _make_sample_image(size=(1600, 800), mode="RGBA")
+    """Verify default 1024x1024 cap, quality=85 JPEG compression, RGBA conversion, and Part creation."""
+    encoder = MultimodalImageEncoder()
+    assert encoder.max_dimension == 1024
+    assert encoder.jpeg_quality == 85
+
+    large_rgba = _make_sample_image(size=(2048, 1024), mode="RGBA")
     buf = io.BytesIO()
     large_rgba.save(buf, format="PNG")
     buf.seek(0)
 
     encoded = encoder.encode(buf)
     assert encoded.mime_type == "image/jpeg"
-    assert max(encoded.width, encoded.height) == 512
+    assert encoded.width == 1024
+    assert encoded.height == 512
     assert len(encoded.data) > 0
     part = encoded.to_genai_part()
     assert part is not None
@@ -145,8 +154,8 @@ def test_five_point_formatter_strict_enforcement():
     assert "Apple Scab" in from_json
 
 
-def test_router_multimodal_gemini_25_flash_with_mock_client():
-    """Verify multimodal image routing calls gemini-2.5-flash and returns 5 points."""
+def test_router_multimodal_primary_model_with_mock_client():
+    """Verify multimodal image routing calls gemini-3.5-flash-lite and returns 5 points."""
     mock_client = MagicMock()
     mock_client.models.generate_content.return_value = SimpleNamespace(
         text=(
@@ -158,7 +167,7 @@ def test_router_multimodal_gemini_25_flash_with_mock_client():
         )
     )
 
-    router = CropRouter(client=mock_client, model_name="gemini-2.5-flash")
+    router = CropRouter(client=mock_client, model_name="gemini-3.5-flash-lite")
     result = router.route(
         query="Identify this corn leaf disease",
         image=_make_sample_image(),
@@ -167,9 +176,10 @@ def test_router_multimodal_gemini_25_flash_with_mock_client():
 
     mock_client.models.generate_content.assert_called_once()
     call_kwargs = mock_client.models.generate_content.call_args.kwargs
-    assert call_kwargs["model"] == "gemini-2.5-flash"
+    assert call_kwargs["model"] == "gemini-3.5-flash-lite"
     assert len(call_kwargs["contents"]) == 2
     assert result["used_live_api"] is True
+    assert result["model"] == "gemini-3.5-flash-lite"
     assert result["mode"] == "multimodal_diagnosis"
     assert result["is_five_point"] is True
     assert FivePointResponseFormatter.validate_five_point_format(result["response"])
@@ -179,8 +189,8 @@ def test_router_offline_fallback_without_api_key(monkeypatch: pytest.MonkeyPatch
     """Verify graceful 5-point fallback when GEMINI_API_KEY is unset."""
     monkeypatch.setenv("GEMINI_API_KEY", "")
     monkeypatch.setenv("GOOGLE_API_KEY", "")
-    monkeypatch.setattr(pipeline_mod, "_read_streamlit_secret", lambda _: "")
-    router = CropRouter(client=None, model_name="gemini-2.5-flash")
+    monkeypatch.setattr(config_mod, "_read_streamlit_secret", lambda _: "")
+    router = CropRouter(client=None, model_name="gemini-3.5-flash-lite")
 
     img_result = router.route(
         query="Check cassava leaf mosaic symptoms",
@@ -200,8 +210,8 @@ def test_greeting_and_conversational_routing_without_corn_fallback(monkeypatch: 
     """Greetings and casual queries must return a friendly welcome without Corn fallback."""
     monkeypatch.setenv("GEMINI_API_KEY", "")
     monkeypatch.setenv("GOOGLE_API_KEY", "")
-    monkeypatch.setattr(pipeline_mod, "_read_streamlit_secret", lambda _: "")
-    router = CropRouter(client=None, model_name="gemini-2.5-flash")
+    monkeypatch.setattr(config_mod, "_read_streamlit_secret", lambda _: "")
+    router = CropRouter(client=None, model_name="gemini-3.5-flash-lite")
 
     for greeting in ("hi", "hello", "hey!", "namaste", "good morning", "how do I upload a leaf photo?"):
         res = router.route(query=greeting)
@@ -229,18 +239,27 @@ def test_greeting_and_conversational_routing_without_corn_fallback(monkeypatch: 
     assert "cercospora" not in casual_res["response"].lower()
 
 
-def test_gemini_config_loads_default_model_and_st_secrets(monkeypatch: pytest.MonkeyPatch):
-    """Verify exact gemini-2.5-flash default and st.secrets loading for Streamlit Cloud."""
-    monkeypatch.setattr(pipeline_mod, "_ENV_LOADED", True)
+def test_gemini_config_loads_default_model_chain_and_st_secrets(monkeypatch: pytest.MonkeyPatch):
+    """Verify gemini-3.5-flash-lite default, fallback chain order, display names, and st.secrets."""
+    monkeypatch.setattr(config_mod, "_ENV_LOADED", True)
     monkeypatch.setenv("GEMINI_API_KEY", "")
     monkeypatch.setenv("GOOGLE_API_KEY", "")
     monkeypatch.setenv("GEMINI_MODEL", "")
 
     import streamlit as st
 
-    # No secrets present -> defaults to exact gemini-2.5-flash
+    assert GEMINI_MODEL_CHAIN == [
+        "gemini-3.5-flash-lite",
+        "gemini-3.1-flash-lite",
+        "gemini-3.6-flash",
+        "gemini-3.8-flash",
+    ]
+    assert format_model_display_name("gemini-3.5-flash-lite") == "Gemini 3.5 Flash-Lite"
+    assert format_model_display_name("gemini-3.1-flash-lite") == "Gemini 3.1 Flash-Lite"
+
+    # No secrets present -> defaults to exact gemini-3.5-flash-lite
     monkeypatch.setattr(st, "secrets", {})
-    assert resolve_gemini_model() == "gemini-2.5-flash" == DEFAULT_MODEL
+    assert resolve_gemini_model() == "gemini-3.5-flash-lite" == DEFAULT_MODEL
     assert resolve_gemini_api_key() == ""
 
     # Top-level st.secrets key
@@ -252,8 +271,8 @@ def test_gemini_config_loads_default_model_and_st_secrets(monkeypatch: pytest.Mo
     assert resolve_gemini_api_key() == "st-nested-secret-key"
 
 
-def test_router_text_disease_invokes_gemini_25_flash_with_five_datasets():
-    """Verify crop disease text queries invoke gemini-2.5-flash with 5-dataset RAG context."""
+def test_router_text_disease_invokes_primary_model_with_five_datasets():
+    """Verify crop disease text queries invoke gemini-3.5-flash-lite with 5-dataset RAG context."""
     mock_client = MagicMock()
     mock_client.models.generate_content.return_value = SimpleNamespace(
         text=(
@@ -265,7 +284,7 @@ def test_router_text_disease_invokes_gemini_25_flash_with_five_datasets():
         )
     )
 
-    router = CropRouter(client=mock_client, model_name="gemini-2.5-flash")
+    router = CropRouter(client=mock_client, model_name="gemini-3.5-flash-lite")
     result = router.route(
         query="Diagnose olive-green velvety scab spots on apple leaves",
         soil_params={"n": 65, "p": 35, "k": 50, "ph": 6.2},
@@ -273,33 +292,101 @@ def test_router_text_disease_invokes_gemini_25_flash_with_five_datasets():
 
     mock_client.models.generate_content.assert_called_once()
     call_kwargs = mock_client.models.generate_content.call_args.kwargs
-    assert call_kwargs["model"] == "gemini-2.5-flash"
+    assert call_kwargs["model"] == "gemini-3.5-flash-lite"
     prompt_sent = call_kwargs["contents"]
     for ds in SUPPORTED_DATASETS:
         assert ds in prompt_sent
     assert "N: 65.0" in prompt_sent
     assert result["used_live_api"] is True
+    assert result["model"] == "gemini-3.5-flash-lite"
     assert result["mode"] == "text_diagnosis"
     assert result["is_five_point"] is True
     assert FivePointResponseFormatter.validate_five_point_format(result["response"])
 
 
-def test_router_logs_exact_error_and_falls_back_on_api_exception(caplog: pytest.LogCaptureFixture):
-    """Verify API exceptions log exact error and cleanly trigger Grounded KB Fallback."""
-    mock_client = MagicMock()
-    mock_client.models.generate_content.side_effect = RuntimeError("404 NOT_FOUND: model unavailable")
+def test_multimodal_and_text_model_fallback_on_503_and_429(monkeypatch: pytest.MonkeyPatch):
+    """Verify 503 ServerError & 429 ClientError automatically step through GEMINI_MODEL_CHAIN with 1.5s backoff."""
+    sleep_calls: list[float] = []
+    monkeypatch.setattr(config_mod.time, "sleep", lambda secs: sleep_calls.append(secs))
 
-    router = CropRouter(client=mock_client, model_name="gemini-2.5-flash")
+    # 1. Multimodal image upload: 503 on 3.5-flash-lite -> succeeds on 3.1-flash-lite
+    err_503 = genai_errors.ServerError(
+        503,
+        {"error": {"code": 503, "message": "Model overloaded", "status": "UNAVAILABLE"}},
+    )
+    ok_vision = SimpleNamespace(
+        text=(
+            "1. **Diagnosis:** PlantVillage (Corn) — Gray Leaf Spot\n"
+            "2. **Reason:** Cercospora zeae-maydis infection.\n"
+            "3. **Chemical Solution:** Azoxystrobin + Propiconazole.\n"
+            "4. **Organic Solution:** Neem oil 3-5 mL/L.\n"
+            "5. **What to do next:** Scout weekly."
+        )
+    )
+    vision_client = MagicMock()
+    vision_client.models.generate_content.side_effect = [err_503, ok_vision]
+
+    router = CropRouter(client=vision_client, model_name="gemini-3.5-flash-lite")
+    img_res = router.route(query="Diagnose this corn leaf", image=_make_sample_image())
+
+    assert img_res["used_live_api"] is True
+    assert img_res["model"] == "gemini-3.1-flash-lite"
+    assert sleep_calls == [1.5]
+    tried_models = [c.kwargs["model"] for c in vision_client.models.generate_content.call_args_list]
+    assert tried_models == ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]
+
+    # 2. Text routing: 503 -> 429 -> succeeds on gemini-3.6-flash
+    sleep_calls.clear()
+    err_429 = genai_errors.ClientError(
+        429,
+        {"error": {"code": 429, "message": "Rate limit exceeded", "status": "RESOURCE_EXHAUSTED"}},
+    )
+    ok_text = SimpleNamespace(
+        text=(
+            "1. **Diagnosis:** FGVC8 (Apple) — Apple Scab\n"
+            "2. **Reason:** Venturia inaequalis.\n"
+            "3. **Chemical Solution:** Captan 50% WP.\n"
+            "4. **Organic Solution:** Wettable sulfur.\n"
+            "5. **What to do next:** Rake fallen leaves."
+        )
+    )
+    text_client = MagicMock()
+    text_client.models.generate_content.side_effect = [err_503, err_429, ok_text]
+
+    text_router = CropRouter(client=text_client, model_name="gemini-3.5-flash-lite")
+    text_res = text_router.route(query="Diagnose apple scab spots")
+
+    assert text_res["used_live_api"] is True
+    assert text_res["model"] == "gemini-3.6-flash"
+    assert sleep_calls == [1.5, 1.5]
+    tried_text_models = [c.kwargs["model"] for c in text_client.models.generate_content.call_args_list]
+    assert tried_text_models == ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.6-flash"]
+
+
+def test_router_logs_exact_error_and_falls_back_on_api_exception(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+):
+    """Verify exhausting fallback chain or non-retryable errors logs exact error and triggers KB Fallback."""
+    monkeypatch.setattr(config_mod.time, "sleep", lambda _: None)
+    mock_client = MagicMock()
+    mock_client.models.generate_content.side_effect = genai_errors.ServerError(
+        503,
+        {"error": {"code": 503, "message": "Service unavailable", "status": "UNAVAILABLE"}},
+    )
+
+    router = CropRouter(client=mock_client, model_name="gemini-3.5-flash-lite")
     with caplog.at_level(logging.ERROR):
         result = router.route(
             query="Diagnose rectangular gray lesions on corn leaves",
             image=_make_sample_image(),
         )
 
+    assert mock_client.models.generate_content.call_count == len(GEMINI_MODEL_CHAIN)
     assert result["used_live_api"] is False
     assert result["is_five_point"] is True
-    assert "404 NOT_FOUND: model unavailable" in (result["error"] or "")
-    assert "404 NOT_FOUND: model unavailable" in caplog.text
+    assert "503 UNAVAILABLE" in (result["error"] or "")
+    assert "503 UNAVAILABLE" in caplog.text
 
 
 def test_streamlit_ui_structure_and_clean_branding():

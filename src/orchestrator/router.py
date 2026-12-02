@@ -1,8 +1,9 @@
 """
 Direct Gemini API Orchestrator Router for Crop Intelligence System.
 
-Routes text and multimodal image queries directly through Google GenAI (`gemini-2.5-flash`)
-grounded with ICAR/IIHR knowledge retrieval and soil NPK/pH telemetry — with zero local
+Routes text and multimodal image queries directly through Google GenAI with a
+multi-model fallback chain (`gemini-3.5-flash-lite` primary) grounded with
+ICAR/IIHR knowledge retrieval and soil NPK/pH telemetry — with zero local
 `.pt`/`.pth` model weight dependencies.
 """
 from __future__ import annotations
@@ -10,17 +11,22 @@ from __future__ import annotations
 import logging
 import re
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Optional, Sequence, Union
 
 from google import genai
 from google.genai import types
 from PIL import Image
 
+from src.config import (
+    DEFAULT_FALLBACK_BACKOFF_SECONDS,
+    GEMINI_MODEL_CHAIN,
+    generate_content_with_fallback,
+    resolve_gemini_api_key,
+    resolve_gemini_model,
+)
 from src.modular_vision.pipeline import (
     FivePointResponseFormatter,
     ModularVisionPipeline,
-    resolve_gemini_api_key,
-    resolve_gemini_model,
 )
 from src.rag.kb_retriever import SUPPORTED_DATASETS, KnowledgeBaseRetriever
 
@@ -70,7 +76,7 @@ APP_HELP_RE = re.compile(
 
 
 class CropRouter:
-    """Autonomous router dispatching queries directly to Gemini 2.5 Flash + ICAR/IIHR KB."""
+    """Autonomous router dispatching queries to Gemini fallback chain + ICAR/IIHR KB."""
 
     def __init__(
         self,
@@ -78,13 +84,19 @@ class CropRouter:
         model_name: Optional[str] = None,
         kb_retriever: Optional[KnowledgeBaseRetriever] = None,
         vision_pipeline: Optional[ModularVisionPipeline] = None,
+        model_chain: Optional[Sequence[str]] = None,
+        backoff_seconds: float = DEFAULT_FALLBACK_BACKOFF_SECONDS,
     ):
         self.model_name = resolve_gemini_model(model_name)
+        self.model_chain = list(model_chain) if model_chain is not None else list(GEMINI_MODEL_CHAIN)
+        self.backoff_seconds = backoff_seconds
         self._client = client
         self.kb_retriever = kb_retriever or KnowledgeBaseRetriever()
         self.vision_pipeline = vision_pipeline or ModularVisionPipeline(
             client=client,
             model_name=self.model_name,
+            model_chain=self.model_chain,
+            backoff_seconds=self.backoff_seconds,
         )
 
     def _get_client(self) -> Optional[genai.Client]:
@@ -240,7 +252,7 @@ class CropRouter:
         crop_hint: Optional[str] = None,
     ) -> Dict[str, Any]:
         """
-        Route a farmer query (with optional image and soil NPK/pH config) to Gemini 2.5 Flash.
+        Route a farmer query (with optional image and soil NPK/pH config) to Gemini.
         """
         clean_query = (query or "").strip()
         params = soil_params or {}
@@ -331,19 +343,21 @@ class CropRouter:
 
         client = self._get_client()
         used_live_api = False
+        active_model = self.model_name
         error: Optional[str] = None
         response_text = ""
 
         if client is not None:
             try:
-                api_response = client.models.generate_content(
-                    model=self.model_name,
+                api_response, active_model = generate_content_with_fallback(
+                    client=client,
                     contents=prompt,
                     config=types.GenerateContentConfig(temperature=0.25),
+                    primary_model=self.model_name,
+                    model_chain=self.model_chain,
+                    backoff_seconds=self.backoff_seconds,
                 )
                 raw_text = (getattr(api_response, "text", None) or "").strip()
-                if not raw_text:
-                    raise ValueError("Empty response text returned by Gemini API.")
                 response_text = (
                     FivePointResponseFormatter.enforce_five_point_format(
                         raw_text,
@@ -356,7 +370,7 @@ class CropRouter:
             except Exception as exc:  # noqa: BLE001
                 error = f"{type(exc).__name__}: {exc}"
                 logger.exception(
-                    "Gemini API call failed in CropRouter (model=%s, mode=%s): %s",
+                    "Gemini API call failed across fallback chain in CropRouter (primary=%s, mode=%s): %s",
                     self.model_name,
                     mode,
                     exc,
@@ -376,7 +390,7 @@ class CropRouter:
         return {
             "response": response_text,
             "mode": mode,
-            "model": self.model_name,
+            "model": active_model,
             "taxonomies": list(SUPPORTED_DATASETS),
             "kb_matches": kb_matches,
             "soil_assessment": soil_assessment,

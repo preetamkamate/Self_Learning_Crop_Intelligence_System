@@ -29,6 +29,7 @@ from interface.motion_layer import (
     render_farm_backdrop,
     render_farm_hero,
 )
+from src.config import DEFAULT_MODEL, format_model_display_name
 from src.orchestrator.router import CropRouter
 from src.rag.kb_retriever import KnowledgeBaseRetriever
 
@@ -649,7 +650,7 @@ def _render_header() -> None:
             <div class="cis-header-anchor">
                 <div class="cis-title">🌱 Crop Intelligence System</div>
                 <div class="cis-subtitle">
-                    Gemini 2.5 Flash · PlantVillage (Corn) · FGVC8 (Apple) · Cassava · ICAR · IIHR
+                    Gemini 3.5 Flash-Lite · PlantVillage (Corn) · FGVC8 (Apple) · Cassava · ICAR · IIHR
                 </div>
                 <div class="cis-npk-strip">
                     <span class="cis-amber-badge">N: {n_val}</span>
@@ -762,12 +763,8 @@ def _format_assistant_caption(result: Dict[str, Any]) -> str:
         dict.fromkeys(m["dataset"] for m in result.get("kb_matches", []) if "dataset" in m)
     )
     if result.get("used_live_api"):
-        model_used = result.get("model") or "gemini-2.5-flash"
-        mode_label = (
-            "Live Gemini 2.5 Flash"
-            if model_used == "gemini-2.5-flash"
-            else f"Live Gemini ({model_used})"
-        )
+        model_used = result.get("model") or DEFAULT_MODEL
+        mode_label = format_model_display_name(model_used)
     else:
         mode_label = "Grounded KB Fallback"
 
@@ -802,7 +799,7 @@ def _render_user_message(content: str, image_bytes: Optional[bytes] = None) -> N
 
 
 def _process_turn(prompt_text: str, image_bytes: Optional[bytes]) -> None:
-    """Execute routing via Gemini 2.5 Flash + ICAR/IIHR KB and append messages."""
+    """Execute routing via Gemini fallback chain + ICAR/IIHR KB and append messages."""
     display_text = prompt_text.strip() or "Analyze the attached plant image."
     st.session_state.messages.append(
         {
@@ -822,7 +819,7 @@ def _process_turn(prompt_text: str, image_bytes: Optional[bytes]) -> None:
     }
 
     with st.chat_message("assistant"):
-        with st.spinner("Analyzing with Gemini 2.5 Flash & ICAR/IIHR Knowledge Base..."):
+        with st.spinner("Analyzing with Gemini & ICAR/IIHR Knowledge Base..."):
             result: Dict[str, Any] = router.route(
                 query=display_text,
                 image=image_bytes,

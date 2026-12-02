@@ -2,33 +2,39 @@
 Multimodal Vision Pipeline & 5-Point Response Formatter.
 
 Zero local `.pt`/`.pth` weight bottlenecks: normalizes uploaded crop images in-memory
-and sends multimodal payloads directly to Google Gemini (`gemini-2.5-flash`), enforcing
-a strict 5-point diagnostic output format.
+(max 1024x1024, optimized JPEG quality=85) and sends multimodal payloads through the
+Google Gemini fallback chain (`gemini-3.5-flash-lite` primary), enforcing a strict
+5-point diagnostic output format.
 """
 from __future__ import annotations
 
-from collections.abc import Mapping
 import hashlib
 import io
 import json
 import logging
-import os
 import re
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple, Union
+from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
 
-from dotenv import load_dotenv
 from google import genai
 from google.genai import types
 from PIL import Image, ImageOps
 
+from src.config import (
+    DEFAULT_FALLBACK_BACKOFF_SECONDS,
+    DEFAULT_MODEL,
+    GEMINI_MODEL_CHAIN,
+    ROOT_DIR,
+    _read_streamlit_secret,
+    generate_content_with_fallback,
+    load_environment,
+    resolve_gemini_api_key,
+    resolve_gemini_model,
+)
 from src.rag.kb_retriever import SUPPORTED_DATASETS
 
 logger = logging.getLogger(__name__)
-
-ROOT_DIR = Path(__file__).resolve().parent.parent.parent
-_ENV_LOADED = False
 
 REQUIRED_SECTIONS: Tuple[str, ...] = (
     "Diagnosis",
@@ -37,88 +43,6 @@ REQUIRED_SECTIONS: Tuple[str, ...] = (
     "Organic Solution",
     "What to do next",
 )
-
-DEFAULT_MODEL = "gemini-2.5-flash"
-
-
-def _clean_config_value(value: Optional[str]) -> str:
-    """Strip surrounding whitespace and quotes from env/secret values."""
-    if not value:
-        return ""
-    return value.strip().strip('"').strip("'")
-
-
-def load_environment() -> None:
-    """Load `.env` from repository root or working directory without overriding env vars."""
-    global _ENV_LOADED
-    if _ENV_LOADED:
-        return
-    env_path = ROOT_DIR / ".env"
-    if env_path.is_file():
-        load_dotenv(dotenv_path=env_path, override=False)
-    load_dotenv(override=False)
-    _ENV_LOADED = True
-
-
-def _read_streamlit_secret(key: str) -> str:
-    """Safely read a string secret from Streamlit `st.secrets` (top-level or 1-level nested)."""
-    try:
-        import streamlit as st
-
-        secrets = getattr(st, "secrets", None)
-        if secrets is None:
-            return ""
-        try:
-            if key in secrets:
-                val = secrets[key]
-                if isinstance(val, str):
-                    cleaned = _clean_config_value(val)
-                    if cleaned:
-                        return cleaned
-        except Exception:  # noqa: BLE001 - StreamlitSecretNotFoundError when no secrets.toml
-            return ""
-
-        try:
-            for section_val in secrets.values():
-                if isinstance(section_val, Mapping) and key in section_val:
-                    nested = section_val[key]
-                    if isinstance(nested, str):
-                        cleaned = _clean_config_value(nested)
-                        if cleaned:
-                            return cleaned
-        except Exception:  # noqa: BLE001
-            return ""
-    except Exception:  # noqa: BLE001
-        return ""
-    return ""
-
-
-def resolve_gemini_api_key() -> str:
-    """Resolve GEMINI_API_KEY from `.env`/environment first, then `st.secrets`."""
-    load_environment()
-    for env_key in ("GEMINI_API_KEY", "GOOGLE_API_KEY"):
-        val = _clean_config_value(os.getenv(env_key))
-        if val:
-            return val
-    for secret_key in ("GEMINI_API_KEY", "GOOGLE_API_KEY"):
-        val = _read_streamlit_secret(secret_key)
-        if val:
-            return val
-    return ""
-
-
-def resolve_gemini_model(explicit_model: Optional[str] = None) -> str:
-    """Resolve Gemini model name: explicit arg -> env/.env -> st.secrets -> DEFAULT_MODEL."""
-    if explicit_model and explicit_model.strip():
-        return explicit_model.strip()
-    load_environment()
-    env_model = _clean_config_value(os.getenv("GEMINI_MODEL"))
-    if env_model:
-        return env_model
-    secret_model = _read_streamlit_secret("GEMINI_MODEL")
-    if secret_model:
-        return secret_model
-    return DEFAULT_MODEL
 
 
 @dataclass(frozen=True)
@@ -149,7 +73,7 @@ class EncodedImage:
 class MultimodalImageEncoder:
     """In-memory multimodal image encoder using Pillow (no local neural checkpoints)."""
 
-    def __init__(self, max_dimension: int = 1024, jpeg_quality: int = 90):
+    def __init__(self, max_dimension: int = 1024, jpeg_quality: int = 85):
         self.max_dimension = max_dimension
         self.jpeg_quality = jpeg_quality
 
@@ -335,8 +259,12 @@ class ModularVisionPipeline:
         client: Optional[genai.Client] = None,
         model_name: Optional[str] = None,
         encoder: Optional[MultimodalImageEncoder] = None,
+        model_chain: Optional[Sequence[str]] = None,
+        backoff_seconds: float = DEFAULT_FALLBACK_BACKOFF_SECONDS,
     ):
         self.model_name = resolve_gemini_model(model_name)
+        self.model_chain = list(model_chain) if model_chain is not None else list(GEMINI_MODEL_CHAIN)
+        self.backoff_seconds = backoff_seconds
         self.encoder = encoder or MultimodalImageEncoder()
         self._client = client
 
@@ -389,7 +317,7 @@ class ModularVisionPipeline:
         soil_assessment: Optional[Dict[str, Any]] = None,
         fallback_entry: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
-        """Encode image, invoke Gemini `gemini-2.5-flash`, and enforce 5-point output."""
+        """Encode image, invoke Gemini with fallback chain, and enforce 5-point output."""
         encoded = self.encoder.encode(image_input)
         soil_info = soil_assessment or {"n": 90, "p": 42, "k": 43, "ph": 6.5}
         prompt = self.build_diagnosis_prompt(user_query, kb_context, soil_info)
@@ -415,14 +343,15 @@ class ModularVisionPipeline:
             }
 
         try:
-            api_response = client.models.generate_content(
-                model=self.model_name,
+            api_response, active_model = generate_content_with_fallback(
+                client=client,
                 contents=[encoded.to_genai_part(), prompt],
                 config=types.GenerateContentConfig(temperature=0.2),
+                primary_model=self.model_name,
+                model_chain=self.model_chain,
+                backoff_seconds=self.backoff_seconds,
             )
             raw_text = (getattr(api_response, "text", None) or "").strip()
-            if not raw_text:
-                raise ValueError("Empty response text returned by Gemini Vision API.")
             formatted = FivePointResponseFormatter.enforce_five_point_format(
                 raw_text,
                 fallback_context=fallback_entry,
@@ -431,13 +360,13 @@ class ModularVisionPipeline:
                 "response": formatted,
                 "image_metadata": encoded.metadata(),
                 "used_live_api": True,
-                "model": self.model_name,
+                "model": active_model,
                 "error": None,
             }
         except Exception as exc:  # noqa: BLE001 - graceful resilience on network/API failures
             error_msg = f"{type(exc).__name__}: {exc}"
             logger.exception(
-                "Gemini Vision API call failed (model=%s): %s",
+                "Gemini Vision API call failed across fallback chain (primary=%s): %s",
                 self.model_name,
                 exc,
             )

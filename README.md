@@ -1,6 +1,6 @@
 # Crop Intelligence System
 
-A zero-checkpoint, cloud-native multimodal agricultural diagnostic and advisory platform powered by **Google Gemini (`gemini-2.5-flash`)**, **ICAR & IIHR agronomic knowledge retrieval**, and a minimalist **Gemini-style Streamlit chat interface**.
+A zero-checkpoint, cloud-native multimodal agricultural diagnostic and advisory platform powered by **Google Gemini (`gemini-3.5-flash-lite` with multi-model fallback)**, **ICAR & IIHR agronomic knowledge retrieval**, and a responsive **Streamlit chat interface**.
 
 ## Architecture
 
@@ -23,7 +23,7 @@ root/
 
 ## Key Features
 
-- **Direct Multimodal Vision (`gemini-2.5-flash`)**: Analyzes crop foliage, fruits, and stems directly via the Google GenAI SDK without local `.pt` or `.pth` model weight dependencies.
+- **Direct Multimodal Vision (`gemini-3.5-flash-lite` + fallback chain)**: Analyzes crop foliage, fruits, and stems directly via the Google GenAI SDK with automatic `503`/`429` model fallback (`gemini-3.5-flash-lite` -> `gemini-3.1-flash-lite` -> `gemini-3.6-flash` -> `gemini-3.8-flash`) and no local `.pt` or `.pth` weight dependencies.
 - **5 Grounded Taxonomies**: Maps visual symptoms and field queries across:
   1. PlantVillage (Corn)
   2. FGVC8 (Apple)
