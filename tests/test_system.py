@@ -303,12 +303,17 @@ def test_router_logs_exact_error_and_falls_back_on_api_exception(caplog: pytest.
 
 
 def test_streamlit_ui_structure_and_clean_branding():
-    """Verify interface/app.py syntax, required UI controls, and clean branding."""
+    """Verify interface/app.py syntax, wide layout, responsive image/input CSS, and clean branding."""
     app_path = ROOT_DIR / "interface" / "app.py"
     source = app_path.read_text(encoding="utf-8")
 
     ast.parse(source)
     assert "Crop Intelligence System" in source
+    assert 'layout="wide"' in source
+    assert ".stImage img" in source
+    assert "object-fit: cover" in source
+    assert "border-radius: 24px" in source
+    assert "#10B981" in source
     assert "accept_file=True" in source
     assert 'st.popover("⋮"' in source
     assert "Conversational Assistant" in source

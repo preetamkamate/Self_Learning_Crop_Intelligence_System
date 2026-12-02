@@ -123,22 +123,24 @@ def build_motion_styles() -> str:
         backdrop-filter: blur(2px);
     }
 
-    /* Crisp Responsive Hero Stage */
+    /* Crisp Responsive Hero Stage — full-width edge-to-edge scaling */
     .cis-motion-hero {
         position: relative;
         width: 100%;
-        height: 360px;
+        max-width: 100%;
+        height: clamp(280px, 36vw, 520px);
         border-radius: 18px;
         overflow: hidden;
         border: 1.5px solid #A7F3D0;
         box-shadow: 0 10px 28px rgba(6, 78, 59, 0.14);
         margin: 0.25rem 0 1rem 0;
         background: linear-gradient(180deg, #BAE6FD 0%, #DCFCE7 55%, #86EFAC 100%);
+        box-sizing: border-box;
         isolation: isolate;
     }
 
     .cis-motion-hero.cis-motion-hero--compact {
-        height: 175px;
+        height: clamp(145px, 16vw, 210px);
         margin-bottom: 0.75rem;
     }
 
@@ -423,18 +425,18 @@ def build_motion_styles() -> str:
     /* Tablet Breakpoint */
     @media (max-width: 1024px) {
         .cis-motion-hero {
-            height: clamp(230px, 34vw, 310px);
+            height: clamp(230px, 38vw, 360px);
         }
 
         .cis-motion-hero.cis-motion-hero--compact {
-            height: clamp(135px, 20vw, 165px);
+            height: clamp(135px, 20vw, 175px);
         }
     }
 
     /* Mobile Breakpoint — keep foreground farmer & central plot crisply framed */
     @media (max-width: 768px) {
         .cis-motion-hero {
-            height: clamp(195px, 48vw, 245px);
+            height: clamp(195px, 50vw, 250px);
             border-radius: 14px;
         }
 

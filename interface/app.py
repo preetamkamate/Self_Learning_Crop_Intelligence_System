@@ -42,7 +42,7 @@ logger = logging.getLogger(__name__)
 st.set_page_config(
     page_title="Crop Intelligence System",
     page_icon="🌱",
-    layout="centered",
+    layout="wide",
     initial_sidebar_state="collapsed",
 )
 
@@ -97,12 +97,12 @@ st.markdown(
         fill: #334155 !important;
     }
 
-    /* Responsive centered main container */
+    /* Full-width responsive main container aligned cleanly across all viewports */
     .block-container,
     [data-testid="stMainBlockContainer"] {
-        max-width: 820px !important;
+        max-width: 100% !important;
         width: 100% !important;
-        padding: 3.6rem 1rem 7.5rem 1rem !important;
+        padding: 3.4rem clamp(0.75rem, 2.5vw, 2.25rem) 8.5rem clamp(0.75rem, 2.5vw, 2.25rem) !important;
         margin: 0 auto !important;
         box-sizing: border-box !important;
     }
@@ -410,43 +410,92 @@ st.markdown(
         color: #FFFFFF !important;
     }
 
-    /* Responsive uploaded image thumbnails */
-    [data-testid="stImage"] img {
-        max-height: 260px !important;
-        width: auto !important;
+    /* Responsive Streamlit images (leaf uploads & banners) without overflow or boxing */
+    .stImage,
+    [data-testid="stImage"] {
+        width: 100% !important;
         max-width: 100% !important;
-        object-fit: cover !important;
-        border-radius: 12px !important;
-        border: 2px solid rgba(255, 255, 255, 0.45) !important;
+        overflow: hidden !important;
+        border-radius: 14px !important;
+        box-sizing: border-box !important;
     }
 
-    /* Remove harsh black bottom bar & eliminate double-box artifacts */
-    [data-testid="stBottom"],
+    .stImage img,
+    [data-testid="stImage"] img {
+        width: 100% !important;
+        max-width: 100% !important;
+        height: auto !important;
+        max-height: 320px !important;
+        object-fit: cover !important;
+        border-radius: 14px !important;
+        border: 2px solid rgba(255, 255, 255, 0.55) !important;
+        display: block !important;
+        box-sizing: border-box !important;
+    }
+
+    [data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"]) .stImage,
+    [data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"]) [data-testid="stImage"] {
+        max-width: min(380px, 100%) !important;
+        margin-bottom: 0.45rem !important;
+    }
+
+    /* Pinned bottom prompt bar aligned cleanly with header & banner containers */
+    [data-testid="stBottom"] {
+        position: fixed !important;
+        bottom: 0 !important;
+        left: 0 !important;
+        right: 0 !important;
+        z-index: 90 !important;
+        background: rgba(248, 250, 252, 0.94) !important;
+        backdrop-filter: blur(12px) !important;
+        border-top: 1px solid #D1FAE5 !important;
+        box-shadow: 0 -4px 20px rgba(6, 78, 59, 0.06) !important;
+    }
+
     [data-testid="stBottom"] > div,
     [data-testid="stBottomBlockContainer"] {
-        background: rgba(248, 250, 252, 0.94) !important;
-        backdrop-filter: blur(10px) !important;
-        border-top: 1px solid #E2E8F0 !important;
+        max-width: 100% !important;
+        width: 100% !important;
+        padding: 0.75rem clamp(0.75rem, 2.5vw, 2.25rem) 0.9rem clamp(0.75rem, 2.5vw, 2.25rem) !important;
+        margin: 0 auto !important;
+        box-sizing: border-box !important;
+        background: transparent !important;
+        border: none !important;
         box-shadow: none !important;
     }
 
     [data-testid="stBottom"] [data-testid="stChatInput"] {
-        background-color: #FFFFFF !important;
-        border: 1.5px solid #10B981 !important;
-        border-radius: 26px !important;
-        box-shadow: 0 4px 16px rgba(15, 23, 42, 0.08) !important;
-        padding: 0.25rem 0.5rem !important;
-        max-width: 820px !important;
+        width: 100% !important;
+        max-width: 100% !important;
         margin: 0 auto !important;
+        box-sizing: border-box !important;
+        background-color: #FFFFFF !important;
+        border: 1.5px solid #A7F3D0 !important;
+        border-radius: 24px !important;
+        box-shadow: 0 4px 16px rgba(6, 78, 59, 0.08) !important;
+        padding: 0.35rem 0.65rem !important;
+        overflow: hidden !important;
+        transition: border-color 0.18s ease, box-shadow 0.18s ease !important;
     }
 
-    /* Strip inner wrapper borders/backgrounds inside stChatInput to prevent double boxes */
+    [data-testid="stBottom"] [data-testid="stChatInput"]:focus-within {
+        border-color: #10B981 !important;
+        box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.18), 0 6px 20px rgba(6, 78, 59, 0.12) !important;
+    }
+
+    /* Strip inner wrapper borders/backgrounds inside stChatInput to prevent clipped rectangles */
     [data-testid="stChatInput"] > div,
+    [data-testid="stChatInput"] > div > div,
+    [data-testid="stChatInput"] form,
     [data-testid="stChatInput"] [data-baseweb="textarea"],
     [data-testid="stChatInput"] [data-baseweb="base-input"] {
         background: transparent !important;
         border: none !important;
+        outline: none !important;
         box-shadow: none !important;
+        border-radius: 20px !important;
+        width: 100% !important;
+        box-sizing: border-box !important;
     }
 
     [data-testid="stChatInput"] textarea,
@@ -455,6 +504,8 @@ st.markdown(
         color: #1E293B !important;
         caret-color: #059669 !important;
         -webkit-text-fill-color: #1E293B !important;
+        padding: 0.45rem 0.5rem !important;
+        line-height: 1.45 !important;
     }
 
     [data-testid="stChatInput"] textarea::placeholder,
@@ -480,11 +531,33 @@ st.markdown(
         color: inherit !important;
     }
 
-    /* Mobile responsiveness */
+    /* Tablet & Mobile responsiveness */
+    @media (max-width: 1024px) {
+        .block-container,
+        [data-testid="stMainBlockContainer"] {
+            padding: 3.25rem clamp(0.75rem, 2.5vw, 1.5rem) 8rem clamp(0.75rem, 2.5vw, 1.5rem) !important;
+        }
+
+        [data-testid="stBottom"] > div,
+        [data-testid="stBottomBlockContainer"] {
+            padding: 0.7rem clamp(0.75rem, 2.5vw, 1.5rem) 0.85rem clamp(0.75rem, 2.5vw, 1.5rem) !important;
+        }
+    }
+
     @media (max-width: 768px) {
         .block-container,
         [data-testid="stMainBlockContainer"] {
-            padding: 3.15rem 0.75rem 7rem 0.75rem !important;
+            padding: 3.1rem 0.75rem 7.5rem 0.75rem !important;
+        }
+
+        [data-testid="stBottom"] > div,
+        [data-testid="stBottomBlockContainer"] {
+            padding: 0.6rem 0.75rem 0.75rem 0.75rem !important;
+        }
+
+        [data-testid="stBottom"] [data-testid="stChatInput"] {
+            border-radius: 22px !important;
+            padding: 0.28rem 0.45rem !important;
         }
 
         [data-testid="stHorizontalBlock"]:has(.cis-header-anchor) {
@@ -507,15 +580,25 @@ st.markdown(
             font-size: 1.45rem !important;
         }
 
-        /* Stack quick-action prompt chips cleanly on mobile */
-        [data-testid="stHorizontalBlock"]:has(.cis-chips-anchor) {
+        /* Stack non-header columns cleanly on mobile (chips, multi-column layouts) */
+        [data-testid="stHorizontalBlock"]:not(:has(.cis-header-anchor)) {
             flex-direction: column !important;
-            gap: 0.5rem !important;
+            gap: 0.55rem !important;
         }
 
-        [data-testid="stHorizontalBlock"]:has(.cis-chips-anchor) > div {
+        [data-testid="stHorizontalBlock"]:not(:has(.cis-header-anchor)) > div {
             width: 100% !important;
             flex: 1 1 100% !important;
+        }
+
+        .stImage img,
+        [data-testid="stImage"] img {
+            max-height: 240px !important;
+        }
+
+        [data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"]) .stImage,
+        [data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"]) [data-testid="stImage"] {
+            max-width: 100% !important;
         }
 
         [data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarAssistant"]),
