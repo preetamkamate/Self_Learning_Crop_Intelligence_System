@@ -38,7 +38,7 @@ data/processed/
 data/datasets/
 archive/
 
-# Generated contact sheets, temporary reports, logs
+# Generated contact sheets, temporary reports, logs, MLflow local store
 *.jpg
 *.jpeg
 *.png
@@ -46,6 +46,8 @@ archive/
 !interface/assets/*.jpeg
 !interface/assets/*.png
 *.log
+logs/
+mlruns/
 REAL_PHOTO_GALLERY.md
 DATASET_AUDIT.md
 reproducible_audit.json

@@ -13,6 +13,7 @@ import io
 import json
 import logging
 import re
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
@@ -27,6 +28,7 @@ from src.config import (
     GEMINI_MODEL_CHAIN,
     ROOT_DIR,
     _read_streamlit_secret,
+    build_model_fallback_chain,
     build_multiturn_contents,
     generate_content_with_fallback,
     load_environment,
@@ -35,6 +37,12 @@ from src.config import (
     strip_emojis,
 )
 from src.rag.kb_retriever import SUPPORTED_DATASETS
+
+try:
+    from mlops.tracker import log_inference_event
+except Exception:  # noqa: BLE001
+    def log_inference_event(*args: Any, **kwargs: Any) -> Dict[str, Any]:  # type: ignore[misc]
+        return {}
 
 logger = logging.getLogger(__name__)
 
@@ -321,9 +329,14 @@ class ModularVisionPipeline:
         history: Optional[List[Dict[str, Any]]] = None,
     ) -> Dict[str, Any]:
         """Encode image, invoke Gemini with fallback chain, and enforce 5-point output."""
+        start_ts = time.perf_counter()
         encoded = self.encoder.encode(image_input)
         soil_info = soil_assessment or {"n": 90, "p": 42, "k": 43, "ph": 6.5}
         prompt = self.build_diagnosis_prompt(user_query, kb_context, soil_info)
+        candidates = build_model_fallback_chain(
+            primary_model=self.model_name,
+            model_chain=self.model_chain,
+        )
 
         client = self._get_client()
         if client is None:
@@ -337,6 +350,18 @@ class ModularVisionPipeline:
                     ),
                 },
             )
+            try:
+                log_inference_event(
+                    model_version=self.model_name,
+                    input_type="image",
+                    latency_ms=(time.perf_counter() - start_ts) * 1000.0,
+                    retry_count=0,
+                    status="fallback",
+                    error="GEMINI_API_KEY not configured",
+                    metadata={"image": encoded.metadata()},
+                )
+            except Exception:  # noqa: BLE001
+                pass
             return {
                 "response": fallback_text,
                 "image_metadata": encoded.metadata(),
@@ -372,6 +397,18 @@ class ModularVisionPipeline:
                 raw_text,
                 fallback_context=fallback_entry,
             )
+            retry_count = candidates.index(active_model) if active_model in candidates else 0
+            try:
+                log_inference_event(
+                    model_version=active_model,
+                    input_type="image",
+                    latency_ms=(time.perf_counter() - start_ts) * 1000.0,
+                    retry_count=retry_count,
+                    status="success",
+                    metadata={"image": encoded.metadata()},
+                )
+            except Exception:  # noqa: BLE001
+                pass
             return {
                 "response": formatted,
                 "image_metadata": encoded.metadata(),
@@ -386,6 +423,18 @@ class ModularVisionPipeline:
                 self.model_name,
                 exc,
             )
+            try:
+                log_inference_event(
+                    model_version=self.model_name,
+                    input_type="image",
+                    latency_ms=(time.perf_counter() - start_ts) * 1000.0,
+                    retry_count=max(0, len(candidates) - 1),
+                    status="error",
+                    error=error_msg,
+                    metadata={"image": encoded.metadata()},
+                )
+            except Exception:  # noqa: BLE001
+                pass
             formatted = FivePointResponseFormatter.enforce_five_point_format(
                 "",
                 fallback_context={

@@ -20,6 +20,12 @@ from dotenv import load_dotenv
 from google.genai import errors as genai_errors
 from google.genai import types
 
+try:
+    from mlops.resilience import run_with_timeout
+except Exception:  # noqa: BLE001
+    def run_with_timeout(func: Any, timeout_seconds: Optional[float], *args: Any, **kwargs: Any) -> Any:
+        return func(*args, **kwargs)
+
 logger = logging.getLogger(__name__)
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
@@ -253,6 +259,7 @@ def generate_content_with_fallback(
     primary_model: Optional[str] = None,
     model_chain: Optional[Sequence[str]] = None,
     backoff_seconds: float = DEFAULT_FALLBACK_BACKOFF_SECONDS,
+    timeout_seconds: Optional[float] = 30.0,
 ) -> Tuple[Any, str]:
     """
     Invoke `client.models.generate_content` with automatic fallback across `GEMINI_MODEL_CHAIN`.
@@ -265,7 +272,9 @@ def generate_content_with_fallback(
 
     for idx, candidate_model in enumerate(candidates):
         try:
-            api_response = client.models.generate_content(
+            api_response = run_with_timeout(
+                client.models.generate_content,
+                timeout_seconds,
                 model=candidate_model,
                 contents=contents,
                 config=config,

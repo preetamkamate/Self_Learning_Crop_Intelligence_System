@@ -11,6 +11,7 @@ from __future__ import annotations
 import logging
 import re
 from pathlib import Path
+import time
 from typing import Any, Dict, List, Optional, Sequence, Union
 
 from google import genai
@@ -20,6 +21,7 @@ from PIL import Image
 from src.config import (
     DEFAULT_FALLBACK_BACKOFF_SECONDS,
     GEMINI_MODEL_CHAIN,
+    build_model_fallback_chain,
     build_multiturn_contents,
     generate_content_with_fallback,
     normalize_conversation_history,
@@ -32,6 +34,12 @@ from src.modular_vision.pipeline import (
     ModularVisionPipeline,
 )
 from src.rag.kb_retriever import SUPPORTED_DATASETS, KnowledgeBaseRetriever
+
+try:
+    from mlops.tracker import log_inference_event
+except Exception:  # noqa: BLE001
+    def log_inference_event(*args: Any, **kwargs: Any) -> Dict[str, Any]:  # type: ignore[misc]
+        return {}
 
 logger = logging.getLogger(__name__)
 
@@ -385,6 +393,12 @@ class CropRouter:
         active_model = self.model_name
         error: Optional[str] = None
         response_text = ""
+        candidates = build_model_fallback_chain(
+            primary_model=self.model_name,
+            model_chain=self.model_chain,
+        )
+        retry_count = 0
+        start_ts = time.perf_counter()
 
         if client is not None:
             try:
@@ -413,8 +427,10 @@ class CropRouter:
                     else raw_text
                 )
                 used_live_api = True
+                retry_count = candidates.index(active_model) if active_model in candidates else 0
             except Exception as exc:  # noqa: BLE001
                 error = f"{type(exc).__name__}: {exc}"
+                retry_count = max(0, len(candidates) - 1)
                 logger.exception(
                     "Gemini API call failed across fallback chain in CropRouter (primary=%s, mode=%s): %s",
                     self.model_name,
@@ -432,6 +448,19 @@ class CropRouter:
             )
             if error is None and client is None:
                 error = "GEMINI_API_KEY not configured"
+
+        try:
+            log_inference_event(
+                model_version=active_model,
+                input_type="RAG",
+                latency_ms=(time.perf_counter() - start_ts) * 1000.0,
+                retry_count=retry_count,
+                status="success" if used_live_api else ("error" if error != "GEMINI_API_KEY not configured" else "fallback"),
+                error=error,
+                metadata={"mode": mode, "kb_matches": len(kb_matches)},
+            )
+        except Exception:  # noqa: BLE001
+            pass
 
         return {
             "response": response_text,
