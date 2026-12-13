@@ -35,6 +35,7 @@ jobs:
 
       - name: Run pytest unit & integration suite
         env:
+          PYTHONPATH: "."
           MLFLOW_ALLOW_FILE_STORE: "true"
           MLFLOW_DISABLE_AGENT_HINT: "1"
-        run: pytest -v
+        run: python -m pytest -v
