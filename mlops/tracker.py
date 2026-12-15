@@ -39,28 +39,69 @@ INPUT_TYPE_ALIASES: Dict[str, str] = {
     "rag": "RAG",
     "text": "RAG",
     "tabular": "tabular",
+    "chat": "chat",
+    "greeting": "chat",
+    "conversational_chat": "chat",
 }
 
 
 def _normalize_input_type(input_type: str) -> str:
-    """Normalize input type labels to canonical ('image', 'RAG', 'tabular')."""
+    """Normalize input type labels to canonical ('image', 'RAG', 'tabular', 'chat')."""
     cleaned = (input_type or "RAG").strip()
     return INPUT_TYPE_ALIASES.get(cleaned.lower(), cleaned)
 
 
-def get_tracking_uri(mlruns_dir: Optional[Path] = None) -> str:
-    """Resolve local file URI for MLflow `mlruns/` storage."""
-    target_dir = Path(mlruns_dir) if mlruns_dir is not None else DEFAULT_MLRUNS_DIR
-    return target_dir.resolve().as_uri()
+def get_tracking_uri(
+    mlruns_dir: Optional[Path] = None,
+    tracking_uri: Optional[str] = None,
+) -> str:
+    """
+    Resolve MLflow tracking URI consistently for backend and MLflow UI.
+
+    Precedence:
+    1. Explicit `tracking_uri` argument.
+    2. Explicit `mlruns_dir` argument (used by isolated tests).
+    3. `MLFLOW_TRACKING_URI` environment variable.
+    4. Local project store `file://<repo_root>/mlruns`.
+    """
+    if tracking_uri and str(tracking_uri).strip():
+        return str(tracking_uri).strip()
+    if mlruns_dir is not None:
+        target_dir = Path(mlruns_dir)
+        target_dir.mkdir(parents=True, exist_ok=True)
+        return target_dir.resolve().as_uri()
+    env_uri = os.getenv("MLFLOW_TRACKING_URI", "").strip()
+    if env_uri:
+        return env_uri
+    DEFAULT_MLRUNS_DIR.mkdir(parents=True, exist_ok=True)
+    return DEFAULT_MLRUNS_DIR.resolve().as_uri()
 
 
-def _import_mlflow() -> Any:
-    """Lazily import mlflow with file-store enabled and agent hint silenced."""
+def _import_mlflow(tracking_uri: Optional[str] = None) -> Any:
+    """Lazily import mlflow with file-store enabled for local `file://` URIs."""
+    if not tracking_uri or tracking_uri.startswith("file://"):
+        os.environ.setdefault("MLFLOW_ALLOW_FILE_STORE", "true")
     os.environ.setdefault("MLFLOW_DISABLE_AGENT_HINT", "1")
-    os.environ.setdefault("MLFLOW_ALLOW_FILE_STORE", "true")
     import mlflow  # type: ignore import-untyped
 
     return mlflow
+
+
+def _ensure_clean_active_run(mlflow_mod: Any) -> None:
+    """Close any leaked active run from an unrelated caller before starting a fresh run."""
+    try:
+        if mlflow_mod.active_run() is not None:
+            mlflow_mod.end_run()
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _truncate_param(value: Any, max_len: int = 240) -> str:
+    """Safely format and bound MLflow parameter values."""
+    text = str(value)
+    if len(text) > max_len:
+        return text[: max_len - 3] + "..."
+    return text
 
 
 def _log_sklearn_model_artifact(mlflow_mod: Any, model: Any, artifact_name: str) -> None:
@@ -100,21 +141,18 @@ def log_tabular_experiment(
     Returns the MLflow `run_id` on success, or `None` on graceful degradation.
     """
     try:
-        target_dir = Path(mlruns_dir) if mlruns_dir is not None else DEFAULT_MLRUNS_DIR
-        target_dir.mkdir(parents=True, exist_ok=True)
-        uri = tracking_uri or get_tracking_uri(target_dir)
-
-        mlflow = _import_mlflow()
+        uri = get_tracking_uri(mlruns_dir=mlruns_dir, tracking_uri=tracking_uri)
+        mlflow = _import_mlflow(uri)
         mlflow.set_tracking_uri(uri)
         mlflow.set_experiment(experiment_name)
 
-        active_run = mlflow.active_run()
-        with mlflow.start_run(run_name=run_name, nested=active_run is not None) as run:
+        _ensure_clean_active_run(mlflow)
+        with mlflow.start_run(run_name=run_name) as run:
             flat_params: Dict[str, Any] = {
                 str(k): (
-                    ", ".join(str(x) for x in v)
+                    _truncate_param(", ".join(str(x) for x in v))
                     if isinstance(v, (list, tuple))
-                    else str(v)
+                    else _truncate_param(v)
                 )
                 for k, v in params.items()
             }
@@ -168,18 +206,64 @@ def log_inference_event(
     tracking issues never disrupt user-facing inference responses.
     """
     canonical_input_type = _normalize_input_type(input_type)
+    meta_dict = dict(metadata) if metadata else {}
     record: Dict[str, Any] = {
         "timestamp": datetime.now(timezone.utc).isoformat(),
+        "run_id": None,
         "model_version": str(model_version or "unknown"),
         "input_type": canonical_input_type,
         "latency_ms": round(max(0.0, float(latency_ms)), 3),
         "retry_count": max(0, int(retry_count)),
         "status": str(status or "unknown"),
         "error": str(error) if error else None,
-        "metadata": dict(metadata) if metadata else {},
+        "metadata": meta_dict,
     }
 
-    # 1. Persist lightweight structured JSONL audit log
+    # 1. Persist telemetry metrics, parameters, and JSON event artifact to MLflow
+    if log_to_mlflow:
+        try:
+            uri = get_tracking_uri(mlruns_dir=mlruns_dir, tracking_uri=tracking_uri)
+            mlflow = _import_mlflow(uri)
+            mlflow.set_tracking_uri(uri)
+            mlflow.set_experiment(experiment_name)
+
+            _ensure_clean_active_run(mlflow)
+            run_name = f"inference_{canonical_input_type.lower()}"
+            with mlflow.start_run(run_name=run_name) as run:
+                record["run_id"] = str(run.info.run_id)
+                params_payload: Dict[str, str] = {
+                    "model_version": _truncate_param(record["model_version"]),
+                    "input_type": _truncate_param(record["input_type"]),
+                    "status": _truncate_param(record["status"]),
+                    "has_error": "true" if record["error"] else "false",
+                }
+                if meta_dict.get("mode"):
+                    params_payload["mode"] = _truncate_param(meta_dict["mode"])
+                if meta_dict.get("kb_datasets"):
+                    params_payload["kb_datasets"] = _truncate_param(meta_dict["kb_datasets"])
+                if record["error"]:
+                    params_payload["error_summary"] = _truncate_param(record["error"])
+
+                metrics_payload: Dict[str, float] = {
+                    "latency_ms": float(record["latency_ms"]),
+                    "retry_count": float(record["retry_count"]),
+                    "success": 1.0 if record["status"] == "success" else 0.0,
+                }
+                if isinstance(meta_dict.get("kb_matches"), (int, float)):
+                    metrics_payload["kb_match_count"] = float(meta_dict["kb_matches"])
+                if isinstance(meta_dict.get("response_chars"), (int, float)):
+                    metrics_payload["response_chars"] = float(meta_dict["response_chars"])
+                img_meta = meta_dict.get("image")
+                if isinstance(img_meta, Mapping) and isinstance(img_meta.get("bytes"), (int, float)):
+                    metrics_payload["image_bytes"] = float(img_meta["bytes"])
+
+                mlflow.log_params(params_payload)
+                mlflow.log_metrics(metrics_payload)
+                mlflow.log_dict(record, "inference_event.json")
+        except Exception as exc:  # noqa: BLE001 - fail-safe on MLflow error
+            logger.warning("MLflow inference logging skipped (%s: %s)", type(exc).__name__, exc)
+
+    # 2. Persist lightweight structured JSONL audit log (includes run_id when tracked)
     try:
         target_log = Path(log_path) if log_path is not None else DEFAULT_LOG_PATH
         target_log.parent.mkdir(parents=True, exist_ok=True)
@@ -187,38 +271,6 @@ def log_inference_event(
             fh.write(json.dumps(record, ensure_ascii=False) + "\n")
     except Exception as exc:  # noqa: BLE001 - fail-safe on read-only disk
         logger.warning("JSONL inference logging skipped (%s: %s)", type(exc).__name__, exc)
-
-    # 2. Persist telemetry metrics and JSON event artifact to MLflow
-    if log_to_mlflow:
-        try:
-            target_mlruns = Path(mlruns_dir) if mlruns_dir is not None else DEFAULT_MLRUNS_DIR
-            target_mlruns.mkdir(parents=True, exist_ok=True)
-            uri = tracking_uri or get_tracking_uri(target_mlruns)
-
-            mlflow = _import_mlflow()
-            mlflow.set_tracking_uri(uri)
-            mlflow.set_experiment(experiment_name)
-
-            active_run = mlflow.active_run()
-            run_name = f"inference_{canonical_input_type.lower()}"
-            with mlflow.start_run(run_name=run_name, nested=active_run is not None):
-                mlflow.log_params(
-                    {
-                        "model_version": record["model_version"],
-                        "input_type": record["input_type"],
-                        "status": record["status"],
-                    }
-                )
-                mlflow.log_metrics(
-                    {
-                        "latency_ms": float(record["latency_ms"]),
-                        "retry_count": float(record["retry_count"]),
-                        "success": 1.0 if record["status"] == "success" else 0.0,
-                    }
-                )
-                mlflow.log_dict(record, "inference_event.json")
-        except Exception as exc:  # noqa: BLE001 - fail-safe on MLflow error
-            logger.warning("MLflow inference logging skipped (%s: %s)", type(exc).__name__, exc)
 
     return record
 

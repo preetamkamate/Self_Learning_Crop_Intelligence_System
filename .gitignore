@@ -46,8 +46,14 @@ archive/
 !interface/assets/*.jpeg
 !interface/assets/*.png
 *.log
+*.tmp
+*.bak
 logs/
 mlruns/
+mlartifacts/
+mlflow.db*
+*.db
+*.sqlite*
 REAL_PHOTO_GALLERY.md
 DATASET_AUDIT.md
 reproducible_audit.json

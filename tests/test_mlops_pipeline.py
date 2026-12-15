@@ -47,6 +47,16 @@ from src.orchestrator.router import CropRouter
 ROOT_DIR = Path(__file__).resolve().parent.parent
 
 
+@pytest.fixture(autouse=True)
+def _isolate_mlops_tracking(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+    """Prevent test executions from writing mocked telemetry into production mlruns/ or logs/."""
+    import mlops.tracker as tracker_mod
+
+    monkeypatch.setattr(tracker_mod, "DEFAULT_MLRUNS_DIR", tmp_path / "mlruns")
+    monkeypatch.setattr(tracker_mod, "DEFAULT_LOG_PATH", tmp_path / "logs" / "inference_log.jsonl")
+    monkeypatch.delenv("MLFLOW_TRACKING_URI", raising=False)
+
+
 def _sample_image() -> Image.Image:
     """Create a small synthetic leaf-green RGB image for offline vision tests."""
     return Image.new("RGB", (128, 128), color=(48, 130, 64))
@@ -412,3 +422,117 @@ def test_mlflow_and_jsonl_fail_safe_on_readonly_filesystem(monkeypatch: pytest.M
         mlruns_dir=bad_dir / "mlruns",
     )
     assert run_id is None
+
+
+def test_mlflow_tracking_uri_consistency_and_restart_persistence(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+):
+    """Verify MLFLOW_TRACKING_URI precedence, unique Run IDs, and persistence across client restart."""
+    import mlflow
+    import mlops.tracker as tracker_mod
+
+    iso_mlruns = tmp_path / "mlruns"
+    iso_logs = tmp_path / "logs" / "inference_log.jsonl"
+    monkeypatch.setattr(tracker_mod, "DEFAULT_MLRUNS_DIR", iso_mlruns)
+    monkeypatch.setattr(tracker_mod, "DEFAULT_LOG_PATH", iso_logs)
+
+    expected_uri = iso_mlruns.resolve().as_uri()
+    monkeypatch.setenv("MLFLOW_TRACKING_URI", expected_uri)
+    assert tracker_mod.get_tracking_uri() == expected_uri
+
+    run_ids: list[str] = []
+    for inp_type, mode_name, err in (
+        ("chat", "greeting", None),
+        ("RAG", "text_diagnosis", None),
+        ("image", "multimodal_diagnosis", "Simulated timeout"),
+    ):
+        rec = log_inference_event(
+            model_version="gemini-3.5-flash-lite",
+            input_type=inp_type,
+            latency_ms=12.4,
+            retry_count=1 if err else 0,
+            status="error" if err else "success",
+            error=err,
+            metadata={
+                "mode": mode_name,
+                "kb_matches": 2 if inp_type == "RAG" else 0,
+                "kb_datasets": "PlantVillage (Corn)" if inp_type == "RAG" else "",
+                "response_chars": 180,
+                "image": {"bytes": 512} if inp_type == "image" else None,
+            },
+            log_to_mlflow=True,
+        )
+        assert rec["run_id"]
+        run_ids.append(rec["run_id"])
+
+    # Every run must receive a unique Run ID
+    assert len(set(run_ids)) == 3
+
+    # Simulate restarting MLflow client against the same tracking URI
+    restarted_client = mlflow.tracking.MlflowClient(tracking_uri=expected_uri)
+    exp = restarted_client.get_experiment_by_name(tracker_mod.DEFAULT_INFERENCE_EXPERIMENT_NAME)
+    assert exp is not None
+    persisted = restarted_client.search_runs(experiment_ids=[exp.experiment_id])
+    persisted_ids = {r.info.run_id for r in persisted}
+    assert set(run_ids).issubset(persisted_ids)
+
+    for r in persisted:
+        assert r.info.status == "FINISHED"
+        assert "latency_ms" in r.data.metrics
+        assert "model_version" in r.data.params
+        assert "has_error" in r.data.params
+        artifacts = restarted_client.list_artifacts(r.info.run_id)
+        assert any(a.path == "inference_event.json" for a in artifacts)
+
+
+def test_router_tracks_chat_rag_and_image_operations_in_mlflow(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+):
+    """Verify CropRouter creates distinct MLflow runs for greeting/chat, RAG, and image queries."""
+    import mlflow
+    import mlops.tracker as tracker_mod
+
+    iso_mlruns = tmp_path / "mlruns"
+    iso_logs = tmp_path / "logs" / "inference_log.jsonl"
+    monkeypatch.setattr(tracker_mod, "DEFAULT_MLRUNS_DIR", iso_mlruns)
+    monkeypatch.setattr(tracker_mod, "DEFAULT_LOG_PATH", iso_logs)
+    monkeypatch.delenv("MLFLOW_TRACKING_URI", raising=False)
+
+    mock_client = MagicMock()
+    mock_client.models.generate_content.side_effect = [
+        SimpleNamespace(text="Water crops early morning to minimize evaporation."),
+        SimpleNamespace(
+            text=(
+                "1. **Diagnosis:** PlantVillage (Corn) — Common Rust\n"
+                "2. **Reason:** Puccinia sorghi spores.\n"
+                "3. **Chemical Solution:** Mancozeb 2.5 g/L.\n"
+                "4. **Organic Solution:** Wettable sulfur 2 g/L.\n"
+                "5. **What to do next:** Scout weekly."
+            )
+        ),
+        SimpleNamespace(
+            text=(
+                "1. **Diagnosis:** FGVC8 (Apple) — Apple Scab\n"
+                "2. **Reason:** Venturia inaequalis.\n"
+                "3. **Chemical Solution:** Captan 2 g/L.\n"
+                "4. **Organic Solution:** Wettable sulfur.\n"
+                "5. **What to do next:** Rake fallen leaves."
+            )
+        ),
+    ]
+
+    router = CropRouter(client=mock_client, model_name="gemini-3.5-flash-lite")
+    router.route(query="Hello")
+    router.route(query="Tell me a short farming tip")
+    router.route(query="Diagnose rust pustules on corn leaves")
+    router.route(query="Check this apple leaf", image=_sample_image())
+
+    client = mlflow.tracking.MlflowClient(tracking_uri=iso_mlruns.resolve().as_uri())
+    exp = client.get_experiment_by_name(tracker_mod.DEFAULT_INFERENCE_EXPERIMENT_NAME)
+    assert exp is not None
+    runs = client.search_runs(experiment_ids=[exp.experiment_id])
+    assert len(runs) == 4
+    assert len({r.info.run_id for r in runs}) == 4
+    assert sorted(r.data.params["input_type"] for r in runs) == ["RAG", "chat", "chat", "image"]

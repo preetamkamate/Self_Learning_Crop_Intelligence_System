@@ -41,6 +41,16 @@ from src.rag.kb_retriever import SUPPORTED_DATASETS, KnowledgeBaseRetriever
 ROOT_DIR = Path(__file__).resolve().parent.parent
 
 
+@pytest.fixture(autouse=True)
+def _isolate_mlops_tracking(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+    """Prevent test executions from writing mocked telemetry into production mlruns/ or logs/."""
+    import mlops.tracker as tracker_mod
+
+    monkeypatch.setattr(tracker_mod, "DEFAULT_MLRUNS_DIR", tmp_path / "mlruns")
+    monkeypatch.setattr(tracker_mod, "DEFAULT_LOG_PATH", tmp_path / "logs" / "inference_log.jsonl")
+    monkeypatch.delenv("MLFLOW_TRACKING_URI", raising=False)
+
+
 def _make_sample_image(size: tuple[int, int] = (320, 240), mode: str = "RGB") -> Image.Image:
     """Create a synthetic in-memory leaf-colored test image."""
     color = (64, 140, 72, 255) if mode == "RGBA" else (64, 140, 72)
@@ -389,6 +399,18 @@ def test_router_logs_exact_error_and_falls_back_on_api_exception(
     assert result["is_five_point"] is True
     assert "503 UNAVAILABLE" in (result["error"] or "")
     assert "503 UNAVAILABLE" in caplog.text
+
+
+def test_router_handles_corrupt_image_upload_gracefully():
+    """Verify invalid/corrupt image bytes do not crash ModularVisionPipeline or CropRouter."""
+    router = CropRouter(client=MagicMock(), model_name="gemini-3.5-flash-lite")
+    result = router.route(query="Check this file", image=b"%PDF-1.4-not-an-image")
+    assert result["mode"] == "multimodal_diagnosis"
+    assert result["used_live_api"] is False
+    assert result["image_metadata"] is None
+    assert result["error"] is not None
+    assert result["is_five_point"] is True
+    assert FivePointResponseFormatter.validate_five_point_format(result["response"])
 
 
 def test_multi_turn_history_agronomic_prompt_and_emoji_stripping():

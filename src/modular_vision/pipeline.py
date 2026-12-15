@@ -330,7 +330,44 @@ class ModularVisionPipeline:
     ) -> Dict[str, Any]:
         """Encode image, invoke Gemini with fallback chain, and enforce 5-point output."""
         start_ts = time.perf_counter()
-        encoded = self.encoder.encode(image_input)
+        try:
+            encoded = self.encoder.encode(image_input)
+        except Exception as exc:  # noqa: BLE001 - safely handle corrupt/non-image uploads
+            error_msg = f"{type(exc).__name__}: {exc}"
+            logger.warning("Image encoding failed in ModularVisionPipeline: %s", error_msg)
+            fallback_text = FivePointResponseFormatter.enforce_five_point_format(
+                "",
+                fallback_context={
+                    **(fallback_entry or {}),
+                    "condition": (
+                        "Uploaded file could not be decoded as a supported image "
+                        "(PNG, JPG, JPEG, WEBP). Please upload a clear plant photograph."
+                    ),
+                },
+            )
+            try:
+                log_inference_event(
+                    model_version=self.model_name,
+                    input_type="image",
+                    latency_ms=(time.perf_counter() - start_ts) * 1000.0,
+                    retry_count=0,
+                    status="error",
+                    error=error_msg,
+                    metadata={
+                        "mode": "multimodal_diagnosis",
+                        "response_chars": len(fallback_text),
+                    },
+                )
+            except Exception:  # noqa: BLE001
+                pass
+            return {
+                "response": fallback_text,
+                "image_metadata": None,
+                "used_live_api": False,
+                "model": self.model_name,
+                "error": error_msg,
+            }
+
         soil_info = soil_assessment or {"n": 90, "p": 42, "k": 43, "ph": 6.5}
         prompt = self.build_diagnosis_prompt(user_query, kb_context, soil_info)
         candidates = build_model_fallback_chain(
@@ -358,7 +395,11 @@ class ModularVisionPipeline:
                     retry_count=0,
                     status="fallback",
                     error="GEMINI_API_KEY not configured",
-                    metadata={"image": encoded.metadata()},
+                    metadata={
+                        "mode": "multimodal_diagnosis",
+                        "image": encoded.metadata(),
+                        "response_chars": len(fallback_text),
+                    },
                 )
             except Exception:  # noqa: BLE001
                 pass
@@ -405,7 +446,11 @@ class ModularVisionPipeline:
                     latency_ms=(time.perf_counter() - start_ts) * 1000.0,
                     retry_count=retry_count,
                     status="success",
-                    metadata={"image": encoded.metadata()},
+                    metadata={
+                        "mode": "multimodal_diagnosis",
+                        "image": encoded.metadata(),
+                        "response_chars": len(formatted),
+                    },
                 )
             except Exception:  # noqa: BLE001
                 pass
@@ -431,7 +476,10 @@ class ModularVisionPipeline:
                     retry_count=max(0, len(candidates) - 1),
                     status="error",
                     error=error_msg,
-                    metadata={"image": encoded.metadata()},
+                    metadata={
+                        "mode": "multimodal_diagnosis",
+                        "image": encoded.metadata(),
+                    },
                 )
             except Exception:  # noqa: BLE001
                 pass

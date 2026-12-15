@@ -329,10 +329,28 @@ class CropRouter:
                 "error": vision_out.get("error"),
             }
 
-        # 2. Casual Greeting / App Help Path -> clean welcome without Corn fallback or 5-point template
+        # 2. Casual Greeting / App Help Path -> clean welcome + MLflow chat tracking
         if self._is_greeting(clean_query):
+            greet_start = time.perf_counter()
+            greeting_text = self._build_greeting_response()
+            try:
+                log_inference_event(
+                    model_version="local-router",
+                    input_type="chat",
+                    latency_ms=(time.perf_counter() - greet_start) * 1000.0,
+                    retry_count=0,
+                    status="success",
+                    error=None,
+                    metadata={
+                        "mode": "greeting",
+                        "kb_matches": 0,
+                        "response_chars": len(greeting_text),
+                    },
+                )
+            except Exception:  # noqa: BLE001
+                pass
             return {
-                "response": self._build_greeting_response(),
+                "response": greeting_text,
                 "mode": "greeting",
                 "model": self.model_name,
                 "taxonomies": list(SUPPORTED_DATASETS),
@@ -449,15 +467,24 @@ class CropRouter:
             if error is None and client is None:
                 error = "GEMINI_API_KEY not configured"
 
+        event_input_type = "RAG" if is_agronomic else "chat"
+        kb_datasets = ", ".join(
+            dict.fromkeys(m["dataset"] for m in kb_matches if m.get("dataset"))
+        )
         try:
             log_inference_event(
                 model_version=active_model,
-                input_type="RAG",
+                input_type=event_input_type,
                 latency_ms=(time.perf_counter() - start_ts) * 1000.0,
                 retry_count=retry_count,
                 status="success" if used_live_api else ("error" if error != "GEMINI_API_KEY not configured" else "fallback"),
                 error=error,
-                metadata={"mode": mode, "kb_matches": len(kb_matches)},
+                metadata={
+                    "mode": mode,
+                    "kb_matches": len(kb_matches),
+                    "kb_datasets": kb_datasets,
+                    "response_chars": len(response_text),
+                },
             )
         except Exception:  # noqa: BLE001
             pass
