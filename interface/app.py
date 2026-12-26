@@ -778,6 +778,15 @@ def _render_header() -> None:
                 st.session_state.messages = []
                 st.rerun()
 
+            try: # CHANGED
+                from mlops.supabase_telemetry import is_live_monitoring_enabled # CHANGED
+
+                if is_live_monitoring_enabled(): # CHANGED
+                    st.divider() # CHANGED
+                    st.page_link("pages/1_MLOps_Monitoring.py", label="Admin MLOps Monitoring") # CHANGED
+            except Exception:  # noqa: BLE001 # CHANGED
+                pass # CHANGED
+
 
 def _render_welcome() -> None:
     """Render vibrant, responsive welcome card and 3 quick-action prompt chips."""

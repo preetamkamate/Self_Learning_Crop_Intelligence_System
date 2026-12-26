@@ -260,7 +260,8 @@ def generate_content_with_fallback(
     model_chain: Optional[Sequence[str]] = None,
     backoff_seconds: float = DEFAULT_FALLBACK_BACKOFF_SECONDS,
     timeout_seconds: Optional[float] = 30.0,
-) -> Tuple[Any, str]:
+    return_telemetry: bool = False, # CHANGED
+) -> Any: # CHANGED
     """
     Invoke `client.models.generate_content` with automatic fallback across `GEMINI_MODEL_CHAIN`.
 
@@ -269,8 +270,13 @@ def generate_content_with_fallback(
     """
     candidates = build_model_fallback_chain(primary_model=primary_model, model_chain=model_chain)
     last_exc: Optional[Exception] = None
+    models_tried: List[str] = [] # CHANGED
+    api_attempt_count = 0 # CHANGED
+    fallback_count = 0 # CHANGED
 
     for idx, candidate_model in enumerate(candidates):
+        api_attempt_count += 1 # CHANGED
+        models_tried.append(candidate_model) # CHANGED
         try:
             api_response = run_with_timeout(
                 client.models.generate_content,
@@ -282,12 +288,25 @@ def generate_content_with_fallback(
             raw_text = (getattr(api_response, "text", None) or "").strip()
             if not raw_text:
                 raise ValueError(f"Empty response text returned by Gemini model '{candidate_model}'.")
+            if return_telemetry: # CHANGED
+                from mlops.supabase_telemetry import extract_token_usage # CHANGED
+
+                telemetry: Dict[str, Any] = { # CHANGED
+                    "api_attempt_count": api_attempt_count, # CHANGED
+                    "retry_count": max(0, api_attempt_count - 1), # CHANGED
+                    "fallback_count": fallback_count, # CHANGED
+                    "primary_model": candidates[0], # CHANGED
+                    "models_tried": list(models_tried), # CHANGED
+                    "token_usage": extract_token_usage(api_response), # CHANGED
+                } # CHANGED
+                return api_response, candidate_model, telemetry # CHANGED
             return api_response, candidate_model
         except Exception as exc:  # noqa: BLE001
             last_exc = exc
             has_next = idx < len(candidates) - 1
             if has_next and is_retryable_gemini_error(exc):
                 next_model = candidates[idx + 1]
+                fallback_count += 1 # CHANGED
                 logger.warning(
                     "Gemini model %s returned retryable error (%s: %s); "
                     "backing off %.1fs before switching to %s.",
@@ -300,6 +319,21 @@ def generate_content_with_fallback(
                 if backoff_seconds > 0:
                     time.sleep(backoff_seconds)
                 continue
+            try: # CHANGED
+                setattr( # CHANGED
+                    exc, # CHANGED
+                    "_cis_telemetry", # CHANGED
+                    { # CHANGED
+                        "api_attempt_count": api_attempt_count, # CHANGED
+                        "retry_count": max(0, api_attempt_count - 1), # CHANGED
+                        "fallback_count": fallback_count, # CHANGED
+                        "primary_model": candidates[0] if candidates else None, # CHANGED
+                        "models_tried": list(models_tried), # CHANGED
+                        "token_usage": {"prompt_tokens": None, "completion_tokens": None, "total_tokens": None}, # CHANGED
+                    }, # CHANGED
+                ) # CHANGED
+            except Exception:  # noqa: BLE001 # CHANGED
+                pass # CHANGED
             raise
 
     assert last_exc is not None

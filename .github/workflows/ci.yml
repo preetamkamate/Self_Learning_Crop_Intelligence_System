@@ -2,7 +2,7 @@ name: MLOps CI Pipeline
 
 on:
   push:
-    branches: [ main, "feat/*" ]
+    branches: [ main, "feat/*", "feature/*" ] # CHANGED
   pull_request:
     branches: [ main ]
 
