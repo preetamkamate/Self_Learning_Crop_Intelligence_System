@@ -40,7 +40,12 @@ st.set_page_config(
 def _render_auth_gate() -> bool:
     """Enforce fail-closed admin authentication before displaying monitoring data."""
     if not resolve_admin_password():
-        st.title("MLOps Live Monitoring Dashboard")
+        top_left, top_right = st.columns([0.82, 0.18], vertical_alignment="center") # CHANGED
+        with top_left: # CHANGED
+            st.title("MLOps Live Monitoring Dashboard")
+        with top_right: # CHANGED
+            if st.button("Back to Home", key="nav_back_to_home_locked", use_container_width=True): # CHANGED
+                st.switch_page("app.py") # CHANGED
         st.warning(
             "Access control is locked because `MONITORING_ADMIN_PASSWORD` is not configured. "
             "Set `MONITORING_ADMIN_PASSWORD` in Streamlit Cloud Secrets or environment variables to unlock."
@@ -50,7 +55,12 @@ def _render_auth_gate() -> bool:
     if st.session_state.get("mlops_admin_authenticated"):
         return True
 
-    st.title("MLOps Live Monitoring Dashboard")
+    top_left, top_right = st.columns([0.82, 0.18], vertical_alignment="center") # CHANGED
+    with top_left: # CHANGED
+        st.title("MLOps Live Monitoring Dashboard")
+    with top_right: # CHANGED
+        if st.button("Back to Home", key="nav_back_to_home_login", use_container_width=True): # CHANGED
+            st.switch_page("app.py") # CHANGED
     st.caption("Restricted admin view — operational telemetry only (no farmer PII, raw images, or prompts).")
 
     with st.form("mlops_admin_login", clear_on_submit=True):
@@ -314,13 +324,16 @@ def main() -> None:
     if not _render_auth_gate():
         st.stop()
 
-    header_left, header_right = st.columns([0.82, 0.18], vertical_alignment="center")
+    header_left, header_home, header_right = st.columns([0.66, 0.17, 0.17], vertical_alignment="center") # CHANGED
     with header_left:
         st.title("Live MLOps Monitoring Dashboard")
         st.caption(
             "Live inference telemetry backed by **Supabase (PostgreSQL)**. "
             "Separate from native **MLflow** training experiment tracking (`mlruns/`)."
         )
+    with header_home: # CHANGED
+        if st.button("Back to Home", key="nav_back_to_home", use_container_width=True): # CHANGED
+            st.switch_page("app.py") # CHANGED
     with header_right:
         if st.button("Sign Out", use_container_width=True):
             st.session_state["mlops_admin_authenticated"] = False

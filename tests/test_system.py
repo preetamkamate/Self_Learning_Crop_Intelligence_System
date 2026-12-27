@@ -473,7 +473,7 @@ def test_streamlit_ui_structure_and_clean_branding():
         assert raw_emoji not in source, f"Raw emoji {raw_emoji} should not appear in UI buttons"
     assert "accept_file=True" in source
     assert 'st.popover("⋮"' in source
-    assert "Conversational Assistant" in source
+    assert "AI Agricultural Assistant" in source # CHANGED
     assert "API Fallback Details" in source
     assert "render_farm_backdrop" in source
     assert "render_farm_hero" in source

@@ -573,3 +573,41 @@ def test_responsive_layout_contrast_menu_and_chip_alignment_css(): # CHANGED
         "@media (max-width: 768px)", # CHANGED
     ): # CHANGED
         assert token in app_source, f"Missing UI fix token: {token}" # CHANGED
+
+
+def test_mlops_nav_npk_dark_light_contrast_and_neutral_branding(): # CHANGED
+    """Verify MLOps/Home nav buttons, NPK light/dark contrast colors, and neutral farmer UI.""" # CHANGED
+    app_source = (ROOT_DIR / "interface" / "app.py").read_text(encoding="utf-8") # CHANGED
+    dash_source = (ROOT_DIR / "interface" / "pages" / "1_MLOps_Monitoring.py").read_text(encoding="utf-8") # CHANGED
+
+    # 1. Navigation buttons
+    assert "MLOps Monitoring" in app_source # CHANGED
+    assert 'key="nav_mlops_monitoring"' in app_source # CHANGED
+    assert 'st.switch_page("pages/1_MLOps_Monitoring.py")' in app_source # CHANGED
+    assert "Back to Home" in dash_source # CHANGED
+    assert 'st.switch_page("app.py")' in dash_source # CHANGED
+    assert 'key="nav_back_to_home_locked"' in dash_source # CHANGED
+    assert 'key="nav_back_to_home_login"' in dash_source # CHANGED
+    assert 'key="nav_back_to_home"' in dash_source # CHANGED
+
+    # 2. NPK light/dark mode contrast tokens
+    for token in ( # CHANGED
+        "#FEF3C7", # CHANGED
+        "#78350F", # CHANGED
+        "#422006", # CHANGED
+        "#FDE68A", # CHANGED
+        "@media (prefers-color-scheme: dark)", # CHANGED
+        ":focus-visible", # CHANGED
+        ":active", # CHANGED
+    ): # CHANGED
+        assert token in app_source, f"Missing NPK contrast token: {token}" # CHANGED
+
+    # 3. Neutral farmer-facing branding (no Gemini strings in app.py UI/docstrings)
+    assert "gemini" not in app_source.lower() # CHANGED
+    assert "AI Crop Intelligence" in app_source # CHANGED
+    assert "Analyzing your crop..." in app_source # CHANGED
+    assert "AI Agricultural Assistant" in app_source # CHANGED
+
+    # 4. Actual model tracking retained in admin dashboard
+    assert "model_used" in dash_source # CHANGED
+    assert "Actual Gemini API Calls" in dash_source # CHANGED

@@ -186,12 +186,70 @@ st.markdown(
         min-width: 0 !important;
     }
 
+    [data-testid="stHorizontalBlock"]:has(.cis-header-anchor) > div:nth-child(2), /* CHANGED */
     [data-testid="stHorizontalBlock"]:has(.cis-header-anchor) > div:last-child {
         flex: 0 0 auto !important;
         width: auto !important;
         display: flex !important;
         justify-content: flex-end !important;
+        align-items: center !important; /* CHANGED */
     }
+
+    [data-testid="stHorizontalBlock"]:has(.cis-header-anchor) .stButton > button, /* CHANGED */
+    [data-testid="stHorizontalBlock"]:has(.cis-header-anchor) button[data-testid="stBaseButton-secondary"], /* CHANGED */
+    [data-testid="stHorizontalBlock"]:has(.cis-header-anchor) button[kind="secondary"] { /* CHANGED */
+        background: #ECFDF5 !important; /* CHANGED */
+        background-color: #ECFDF5 !important; /* CHANGED */
+        border: 1.5px solid #047857 !important; /* CHANGED */
+        color: #064E3B !important; /* CHANGED */
+        border-radius: 999px !important; /* CHANGED */
+        font-size: 0.82rem !important; /* CHANGED */
+        font-weight: 700 !important; /* CHANGED */
+        white-space: nowrap !important; /* CHANGED */
+        min-height: 2.55rem !important; /* CHANGED */
+        padding: 0.35rem 0.9rem !important; /* CHANGED */
+        box-shadow: 0 2px 6px rgba(6, 78, 59, 0.14) !important; /* CHANGED */
+        opacity: 1 !important; /* CHANGED */
+    } /* CHANGED */
+
+    [data-testid="stHorizontalBlock"]:has(.cis-header-anchor) .stButton > button p, /* CHANGED */
+    [data-testid="stHorizontalBlock"]:has(.cis-header-anchor) .stButton > button span, /* CHANGED */
+    [data-testid="stHorizontalBlock"]:has(.cis-header-anchor) .stButton > button div, /* CHANGED */
+    [data-testid="stHorizontalBlock"]:has(.cis-header-anchor) button[data-testid="stBaseButton-secondary"] p, /* CHANGED */
+    [data-testid="stHorizontalBlock"]:has(.cis-header-anchor) button[data-testid="stBaseButton-secondary"] span { /* CHANGED */
+        color: #064E3B !important; /* CHANGED */
+        opacity: 1 !important; /* CHANGED */
+    } /* CHANGED */
+
+    [data-testid="stHorizontalBlock"]:has(.cis-header-anchor) .stButton > button:hover, /* CHANGED */
+    [data-testid="stHorizontalBlock"]:has(.cis-header-anchor) .stButton > button:focus-visible, /* CHANGED */
+    [data-testid="stHorizontalBlock"]:has(.cis-header-anchor) button[data-testid="stBaseButton-secondary"]:hover, /* CHANGED */
+    [data-testid="stHorizontalBlock"]:has(.cis-header-anchor) button[data-testid="stBaseButton-secondary"]:focus-visible { /* CHANGED */
+        background: #047857 !important; /* CHANGED */
+        background-color: #047857 !important; /* CHANGED */
+        border-color: #064E3B !important; /* CHANGED */
+        color: #FFFFFF !important; /* CHANGED */
+        outline: 3px solid #10B981 !important; /* CHANGED */
+        outline-offset: 2px !important; /* CHANGED */
+    } /* CHANGED */
+
+    [data-testid="stHorizontalBlock"]:has(.cis-header-anchor) .stButton > button:hover p, /* CHANGED */
+    [data-testid="stHorizontalBlock"]:has(.cis-header-anchor) .stButton > button:hover span, /* CHANGED */
+    [data-testid="stHorizontalBlock"]:has(.cis-header-anchor) button[data-testid="stBaseButton-secondary"]:hover p, /* CHANGED */
+    [data-testid="stHorizontalBlock"]:has(.cis-header-anchor) button[data-testid="stBaseButton-secondary"]:hover span { /* CHANGED */
+        color: #FFFFFF !important; /* CHANGED */
+    } /* CHANGED */
+
+    [data-testid="stHorizontalBlock"]:has(.cis-header-anchor) .stButton > button:active { /* CHANGED */
+        background: #064E3B !important; /* CHANGED */
+        background-color: #064E3B !important; /* CHANGED */
+        color: #ECFDF5 !important; /* CHANGED */
+    } /* CHANGED */
+
+    [data-testid="stHorizontalBlock"]:has(.cis-header-anchor) .stButton > button:active p, /* CHANGED */
+    [data-testid="stHorizontalBlock"]:has(.cis-header-anchor) .stButton > button:active span { /* CHANGED */
+        color: #ECFDF5 !important; /* CHANGED */
+    } /* CHANGED */
 
     .cis-title {
         font-size: 1.4rem;
@@ -486,10 +544,11 @@ st.markdown(
         color: #FFFFFF !important;
     }
 
-    /* Chip 3: Amber */
+    /* Chip 3: Amber (Light mode: #FEF3C7 bg / #78350F text -> 8.15:1 contrast) */ /* CHANGED */
     [data-testid="stHorizontalBlock"]:has(.cis-chips-anchor) > div:nth-child(3) .stButton > button {
-        background: linear-gradient(135deg, #FFFBEB, #FEF3C7) !important;
-        border: 1.5px solid #D97706 !important; /* CHANGED */
+        background: #FEF3C7 !important; /* CHANGED */
+        background-color: #FEF3C7 !important; /* CHANGED */
+        border: 1.5px solid #B45309 !important; /* CHANGED */
         color: #78350F !important; /* CHANGED */
     }
     [data-testid="stHorizontalBlock"]:has(.cis-chips-anchor) > div:nth-child(3) .stButton > button p, /* CHANGED */
@@ -497,13 +556,164 @@ st.markdown(
         color: #78350F !important; /* CHANGED */
     }
     [data-testid="stHorizontalBlock"]:has(.cis-chips-anchor) > div:nth-child(3) .stButton > button:hover {
-        background: #B45309 !important; /* CHANGED */
+        background: #B45309 !important;
+        background-color: #B45309 !important; /* CHANGED */
+        border-color: #78350F !important; /* CHANGED */
         color: #FFFFFF !important;
     }
     [data-testid="stHorizontalBlock"]:has(.cis-chips-anchor) > div:nth-child(3) .stButton > button:hover p, /* CHANGED */
     [data-testid="stHorizontalBlock"]:has(.cis-chips-anchor) > div:nth-child(3) .stButton > button:hover span { /* CHANGED */
         color: #FFFFFF !important;
     }
+    [data-testid="stHorizontalBlock"]:has(.cis-chips-anchor) > div:nth-child(3) .stButton > button:active { /* CHANGED */
+        background: #78350F !important; /* CHANGED */
+        background-color: #78350F !important; /* CHANGED */
+        border-color: #451A03 !important; /* CHANGED */
+        color: #FEF3C7 !important; /* CHANGED */
+    } /* CHANGED */
+    [data-testid="stHorizontalBlock"]:has(.cis-chips-anchor) > div:nth-child(3) .stButton > button:active p, /* CHANGED */
+    [data-testid="stHorizontalBlock"]:has(.cis-chips-anchor) > div:nth-child(3) .stButton > button:active span { /* CHANGED */
+        color: #FEF3C7 !important; /* CHANGED */
+    } /* CHANGED */
+    [data-testid="stHorizontalBlock"]:has(.cis-chips-anchor) > div:nth-child(3) .stButton > button:focus-visible { /* CHANGED */
+        outline: 3px solid #B45309 !important; /* CHANGED */
+        outline-offset: 2px !important; /* CHANGED */
+    } /* CHANGED */
+
+    /* Dark mode support for NPK button, settings popover, and header monitoring button */ /* CHANGED */
+    @media (prefers-color-scheme: dark) { /* CHANGED */
+        [data-testid="stHorizontalBlock"]:has(.cis-chips-anchor) > div:nth-child(3) .stButton > button { /* CHANGED */
+            background: #422006 !important; /* CHANGED */
+            background-color: #422006 !important; /* CHANGED */
+            border: 1.5px solid #F59E0B !important; /* CHANGED */
+            color: #FDE68A !important; /* CHANGED */
+        } /* CHANGED */
+        [data-testid="stHorizontalBlock"]:has(.cis-chips-anchor) > div:nth-child(3) .stButton > button p, /* CHANGED */
+        [data-testid="stHorizontalBlock"]:has(.cis-chips-anchor) > div:nth-child(3) .stButton > button span { /* CHANGED */
+            color: #FDE68A !important; /* CHANGED */
+        } /* CHANGED */
+        [data-testid="stHorizontalBlock"]:has(.cis-chips-anchor) > div:nth-child(3) .stButton > button:hover { /* CHANGED */
+            background: #FCD34D !important; /* CHANGED */
+            background-color: #FCD34D !important; /* CHANGED */
+            border-color: #FEF3C7 !important; /* CHANGED */
+            color: #422006 !important; /* CHANGED */
+        } /* CHANGED */
+        [data-testid="stHorizontalBlock"]:has(.cis-chips-anchor) > div:nth-child(3) .stButton > button:hover p, /* CHANGED */
+        [data-testid="stHorizontalBlock"]:has(.cis-chips-anchor) > div:nth-child(3) .stButton > button:hover span { /* CHANGED */
+            color: #422006 !important; /* CHANGED */
+        } /* CHANGED */
+        [data-testid="stHorizontalBlock"]:has(.cis-chips-anchor) > div:nth-child(3) .stButton > button:active { /* CHANGED */
+            background: #78350F !important; /* CHANGED */
+            background-color: #78350F !important; /* CHANGED */
+            border-color: #FDE68A !important; /* CHANGED */
+            color: #FEF3C7 !important; /* CHANGED */
+        } /* CHANGED */
+        [data-testid="stHorizontalBlock"]:has(.cis-chips-anchor) > div:nth-child(3) .stButton > button:active p, /* CHANGED */
+        [data-testid="stHorizontalBlock"]:has(.cis-chips-anchor) > div:nth-child(3) .stButton > button:active span { /* CHANGED */
+            color: #FEF3C7 !important; /* CHANGED */
+        } /* CHANGED */
+        [data-testid="stHorizontalBlock"]:has(.cis-chips-anchor) > div:nth-child(3) .stButton > button:focus-visible { /* CHANGED */
+            outline: 3px solid #FDE68A !important; /* CHANGED */
+            outline-offset: 2px !important; /* CHANGED */
+        } /* CHANGED */
+
+        [data-testid="stPopoverBody"] { /* CHANGED */
+            background-color: #0F172A !important; /* CHANGED */
+            border: 1.5px solid #34D399 !important; /* CHANGED */
+            color: #F8FAFC !important; /* CHANGED */
+        } /* CHANGED */
+        [data-testid="stPopoverBody"] label, /* CHANGED */
+        [data-testid="stPopoverBody"] p, /* CHANGED */
+        [data-testid="stPopoverBody"] h4, /* CHANGED */
+        [data-testid="stPopoverBody"] span, /* CHANGED */
+        [data-testid="stPopoverBody"] div, /* CHANGED */
+        [data-testid="stPopoverBody"] [data-testid="stCaptionContainer"], /* CHANGED */
+        [data-testid="stPopoverBody"] [data-testid="stCaptionContainer"] * { /* CHANGED */
+            color: #F8FAFC !important; /* CHANGED */
+        } /* CHANGED */
+        [data-testid="stPopoverBody"] input { /* CHANGED */
+            background-color: #1E293B !important; /* CHANGED */
+            color: #F8FAFC !important; /* CHANGED */
+            -webkit-text-fill-color: #F8FAFC !important; /* CHANGED */
+            border-color: #64748B !important; /* CHANGED */
+        } /* CHANGED */
+        [data-testid="stPopoverBody"] [data-testid="stNumberInputContainer"] { /* CHANGED */
+            background-color: #1E293B !important; /* CHANGED */
+            border-color: #64748B !important; /* CHANGED */
+        } /* CHANGED */
+        [data-testid="stPopoverBody"] button:not([kind="primary"]) { /* CHANGED */
+            background-color: #334155 !important; /* CHANGED */
+            color: #F8FAFC !important; /* CHANGED */
+            border-color: #64748B !important; /* CHANGED */
+        } /* CHANGED */
+        [data-testid="stPopoverBody"] button:not([kind="primary"]) svg { /* CHANGED */
+            fill: #F8FAFC !important; /* CHANGED */
+            color: #F8FAFC !important; /* CHANGED */
+            stroke: #F8FAFC !important; /* CHANGED */
+        } /* CHANGED */
+        [data-testid="stPopoverBody"] .cis-amber-badge { /* CHANGED */
+            background-color: #422006 !important; /* CHANGED */
+            color: #FDE68A !important; /* CHANGED */
+            border-color: #F59E0B !important; /* CHANGED */
+        } /* CHANGED */
+        [data-testid="stHorizontalBlock"]:has(.cis-header-anchor) .stButton > button, /* CHANGED */
+        [data-testid="stHorizontalBlock"]:has(.cis-header-anchor) button[data-testid="stBaseButton-secondary"], /* CHANGED */
+        [data-testid="stHorizontalBlock"]:has(.cis-header-anchor) button[kind="secondary"] { /* CHANGED */
+            background: #064E3B !important; /* CHANGED */
+            background-color: #064E3B !important; /* CHANGED */
+            border: 1.5px solid #34D399 !important; /* CHANGED */
+            color: #ECFDF5 !important; /* CHANGED */
+        } /* CHANGED */
+        [data-testid="stHorizontalBlock"]:has(.cis-header-anchor) .stButton > button p, /* CHANGED */
+        [data-testid="stHorizontalBlock"]:has(.cis-header-anchor) .stButton > button span, /* CHANGED */
+        [data-testid="stHorizontalBlock"]:has(.cis-header-anchor) .stButton > button div, /* CHANGED */
+        [data-testid="stHorizontalBlock"]:has(.cis-header-anchor) button[data-testid="stBaseButton-secondary"] p, /* CHANGED */
+        [data-testid="stHorizontalBlock"]:has(.cis-header-anchor) button[data-testid="stBaseButton-secondary"] span { /* CHANGED */
+            color: #ECFDF5 !important; /* CHANGED */
+            opacity: 1 !important; /* CHANGED */
+        } /* CHANGED */
+        [data-testid="stHorizontalBlock"]:has(.cis-header-anchor) .stButton > button:hover, /* CHANGED */
+        [data-testid="stHorizontalBlock"]:has(.cis-header-anchor) button[data-testid="stBaseButton-secondary"]:hover { /* CHANGED */
+            background: #10B981 !important; /* CHANGED */
+            background-color: #10B981 !important; /* CHANGED */
+            color: #064E3B !important; /* CHANGED */
+        } /* CHANGED */
+        [data-testid="stHorizontalBlock"]:has(.cis-header-anchor) .stButton > button:hover p, /* CHANGED */
+        [data-testid="stHorizontalBlock"]:has(.cis-header-anchor) .stButton > button:hover span, /* CHANGED */
+        [data-testid="stHorizontalBlock"]:has(.cis-header-anchor) button[data-testid="stBaseButton-secondary"]:hover p, /* CHANGED */
+        [data-testid="stHorizontalBlock"]:has(.cis-header-anchor) button[data-testid="stBaseButton-secondary"]:hover span { /* CHANGED */
+            color: #064E3B !important; /* CHANGED */
+        } /* CHANGED */
+        div[data-testid="stPopover"] > button, /* CHANGED */
+        div[data-testid="stPopover"] button[data-testid="stBaseButton-secondary"], /* CHANGED */
+        div[data-testid="stPopover"] button { /* CHANGED */
+            background: #064E3B !important; /* CHANGED */
+            background-color: #064E3B !important; /* CHANGED */
+            border: 2px solid #34D399 !important; /* CHANGED */
+            color: #ECFDF5 !important; /* CHANGED */
+        } /* CHANGED */
+        div[data-testid="stPopover"] > button *, /* CHANGED */
+        div[data-testid="stPopover"] button * { /* CHANGED */
+            color: #ECFDF5 !important; /* CHANGED */
+            fill: #ECFDF5 !important; /* CHANGED */
+            stroke: #ECFDF5 !important; /* CHANGED */
+            opacity: 1 !important; /* CHANGED */
+        } /* CHANGED */
+        div[data-testid="stPopover"] > button:hover, /* CHANGED */
+        div[data-testid="stPopover"] > button:focus-visible { /* CHANGED */
+            background: #10B981 !important; /* CHANGED */
+            background-color: #10B981 !important; /* CHANGED */
+            border-color: #ECFDF5 !important; /* CHANGED */
+            color: #064E3B !important; /* CHANGED */
+        } /* CHANGED */
+        div[data-testid="stPopover"] > button:hover p, /* CHANGED */
+        div[data-testid="stPopover"] > button:hover span, /* CHANGED */
+        div[data-testid="stPopover"] > button:hover svg { /* CHANGED */
+            color: #064E3B !important; /* CHANGED */
+            fill: #064E3B !important; /* CHANGED */
+            stroke: #064E3B !important; /* CHANGED */
+        } /* CHANGED */
+    } /* CHANGED */
 
     .cis-samples-heading { /* CHANGED */
         font-size: 0.78rem; /* CHANGED */
@@ -791,8 +1001,52 @@ st.markdown(
         }
 
         [data-testid="stHorizontalBlock"]:has(.cis-header-anchor) {
-            padding: 0.7rem 0.85rem !important;
+            padding: 0.75rem 0.85rem !important; /* CHANGED */
+            gap: 0.55rem 0.5rem !important; /* CHANGED */
+            flex-wrap: wrap !important; /* CHANGED */
+            align-items: center !important; /* CHANGED */
         }
+
+        [data-testid="stHorizontalBlock"]:has(.cis-header-anchor) > div:first-child { /* CHANGED */
+            flex: 1 1 100% !important; /* CHANGED */
+            width: 100% !important; /* CHANGED */
+            min-width: 100% !important; /* CHANGED */
+            height: auto !important; /* CHANGED */
+            min-height: auto !important; /* CHANGED */
+            overflow: visible !important; /* CHANGED */
+            margin-bottom: 0.65rem !important; /* CHANGED */
+        } /* CHANGED */
+
+        [data-testid="stHorizontalBlock"]:has(.cis-header-anchor) > div:first-child [data-testid="stElementContainer"], /* CHANGED */
+        [data-testid="stHorizontalBlock"]:has(.cis-header-anchor) > div:first-child [data-testid="stMarkdown"], /* CHANGED */
+        [data-testid="stHorizontalBlock"]:has(.cis-header-anchor) > div:first-child [data-testid="stMarkdownContainer"] { /* CHANGED */
+            height: auto !important; /* CHANGED */
+            min-height: auto !important; /* CHANGED */
+            overflow: visible !important; /* CHANGED */
+        } /* CHANGED */
+
+        [data-testid="stHorizontalBlock"]:has(.cis-header-anchor) > div:nth-child(2), /* CHANGED */
+        [data-testid="stHorizontalBlock"]:has(.cis-header-anchor) > div:last-child { /* CHANGED */
+            flex: 0 0 auto !important; /* CHANGED */
+            width: auto !important; /* CHANGED */
+            margin-top: 0.1rem !important; /* CHANGED */
+            justify-content: flex-start !important; /* CHANGED */
+        } /* CHANGED */
+
+        [data-testid="stHorizontalBlock"]:has(.cis-header-anchor) .stButton > button, /* CHANGED */
+        [data-testid="stHorizontalBlock"]:has(.cis-header-anchor) button[data-testid="stBaseButton-secondary"] { /* CHANGED */
+            font-size: 0.78rem !important; /* CHANGED */
+            min-height: 2.35rem !important; /* CHANGED */
+            padding: 0.3rem 0.75rem !important; /* CHANGED */
+        } /* CHANGED */
+
+        [data-testid="stChatInput"] textarea, /* CHANGED */
+        [data-testid="stChatInputTextArea"] { /* CHANGED */
+            font-size: 0.86rem !important; /* CHANGED */
+            line-height: 1.4 !important; /* CHANGED */
+            min-height: 3.1rem !important; /* CHANGED */
+            padding: 0.45rem 0.4rem 0.65rem 0.4rem !important; /* CHANGED */
+        } /* CHANGED */
 
         div[data-testid="stPopover"] > button { /* CHANGED */
             min-height: 2.6rem !important; /* CHANGED */
@@ -851,7 +1105,7 @@ st.markdown(
 
 @st.cache_resource(show_spinner=False)
 def get_router() -> CropRouter:
-    """Initialize and cache the direct Gemini API router."""
+    """Initialize and cache the AI Crop Intelligence router.""" # CHANGED
     return CropRouter()
 
 
@@ -917,8 +1171,8 @@ def _reset_chat_state() -> None: # CHANGED
 
 
 def _render_header() -> None:
-    """Render the clean header and top-right 3-dot (⋮) NPK/soil settings popover."""
-    col_title, col_menu = st.columns([0.88, 0.12], vertical_alignment="center")
+    """Render the clean header, MLOps Monitoring button, and top-right 3-dot (⋮) NPK popover.""" # CHANGED
+    col_title, col_monitor, col_menu = st.columns([0.66, 0.24, 0.10], vertical_alignment="center") # CHANGED
     with col_title:
         n_val = int(round(st.session_state.soil_n))
         p_val = int(round(st.session_state.soil_p))
@@ -929,7 +1183,7 @@ def _render_header() -> None:
             <div class="cis-header-anchor">
                 <div class="cis-title">Crop Intelligence System</div>
                 <div class="cis-subtitle">
-                    Gemini 3.5 Flash-Lite · PlantVillage (Corn) · FGVC8 (Apple) · Cassava · ICAR · IIHR
+                    AI Crop Intelligence · PlantVillage (Corn) · FGVC8 (Apple) · Cassava · ICAR · IIHR
                 </div>
                 <div class="cis-npk-strip">
                     <span class="cis-amber-badge">N: {n_val}</span>
@@ -941,6 +1195,10 @@ def _render_header() -> None:
             """,
             unsafe_allow_html=True,
         )
+
+    with col_monitor: # CHANGED
+        if st.button("MLOps Monitoring", key="nav_mlops_monitoring", help="Open Admin MLOps Monitoring Dashboard"): # CHANGED
+            st.switch_page("pages/1_MLOps_Monitoring.py") # CHANGED
 
     with col_menu:
         with st.popover("⋮", help="Soil & NPK Configuration"):
@@ -1052,15 +1310,15 @@ def _render_welcome() -> None:
 
 
 def _format_assistant_caption(result: Dict[str, Any]) -> str:
-    """Build a clean metadata caption reflecting greeting, live Gemini, or fallback mode."""
+    """Build a clean, neutral metadata caption for the farmer-facing UI.""" # CHANGED
     if result.get("mode") == "greeting":
-        return "Conversational Assistant · Ready for leaf photos, symptoms & Soil NPK"
+        return "AI Agricultural Assistant · Ready for leaf photos, symptoms & Soil NPK" # CHANGED
 
     datasets_used = ", ".join(
         dict.fromkeys(m["dataset"] for m in result.get("kb_matches", []) if "dataset" in m)
     )
     if result.get("used_live_api"):
-        mode_label = result.get("model") or DEFAULT_MODEL
+        mode_label = "AI Crop Intelligence" # CHANGED
     else:
         mode_label = "Grounded KB Fallback"
 
@@ -1095,7 +1353,7 @@ def _render_user_message(content: str, image_bytes: Optional[bytes] = None) -> N
 
 
 def _process_turn(prompt_text: str, image_bytes: Optional[bytes]) -> None:
-    """Execute multi-turn routing via Gemini fallback chain + ICAR/IIHR KB and append messages."""
+    """Execute multi-turn routing via the AI fallback chain + ICAR/IIHR KB and append messages.""" # CHANGED
     display_text = strip_emojis(prompt_text.strip()) or "Analyze the attached plant image."
     recent_history = [
         {"role": msg["role"], "content": msg["content"]}
@@ -1120,7 +1378,7 @@ def _process_turn(prompt_text: str, image_bytes: Optional[bytes]) -> None:
     }
 
     with st.chat_message("assistant"):
-        with st.spinner("Analyzing with Gemini & ICAR/IIHR Knowledge Base..."):
+        with st.spinner("Analyzing your crop..."): # CHANGED
             result: Dict[str, Any] = router.route(
                 query=display_text,
                 image=image_bytes,
