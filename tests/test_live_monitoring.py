@@ -611,3 +611,82 @@ def test_mlops_nav_npk_dark_light_contrast_and_neutral_branding(): # CHANGED
     # 4. Actual model tracking retained in admin dashboard
     assert "model_used" in dash_source # CHANGED
     assert "Actual Gemini API Calls" in dash_source # CHANGED
+
+
+def test_mlflow_training_history_snapshot_matches_schema_and_renders(monkeypatch: pytest.MonkeyPatch, tmp_path: Path): # CHANGED
+    """Verify exported historical MLflow snapshot is real, valid, and used when mlruns/ is absent.""" # CHANGED
+    from streamlit.testing.v1 import AppTest # CHANGED
+
+    snap_path = ROOT_DIR / "mlops" / "mlflow_training_history.json" # CHANGED
+    assert snap_path.is_file() # CHANGED
+    snapshot = json.loads(snap_path.read_text(encoding="utf-8")) # CHANGED
+    assert snapshot["source"] == "exported_local_mlruns_snapshot" # CHANGED
+    assert snapshot["experiment_name"] == "crop_intelligence_mlops" # CHANGED
+    assert len(snapshot["runs"]) >= 2 # CHANGED
+    latest = snapshot["runs"][0] # CHANGED
+    assert latest["run_id"] == "54c12266751449bc911ca8ec50a4de69" # CHANGED
+    assert latest["status"] == "FINISHED" # CHANGED
+    assert latest["metrics"]["accuracy"] == pytest.approx(0.9667, abs=1e-4) # CHANGED
+
+    # Simulate Streamlit Cloud where local mlruns/ is empty and Supabase returns legacy + new rows
+    monkeypatch.setenv("MONITORING_ADMIN_PASSWORD", "test-pass") # CHANGED
+    monkeypatch.setenv("MLFLOW_TRACKING_URI", (tmp_path / "empty_mlruns").resolve().as_uri()) # CHANGED
+    sample_rows = [ # CHANGED
+        { # CHANGED
+            "request_id": "fb642cec-30d5-4ebf-bab4-c39befdc6a69", # CHANGED
+            "timestamp": "2026-12-26T16:36:08+00:00", # CHANGED
+            "model_used": "local-router", # CHANGED
+            "primary_model": "gemini-3.5-flash-lite", # CHANGED
+            "input_type": "chat", # CHANGED
+            "mode": "greeting", # CHANGED
+            "api_attempt_count": 0, # CHANGED
+            "latency_ms": 0.4, # CHANGED
+            "retry_count": 0, # CHANGED
+            "fallback_count": 0, # CHANGED
+            "status": "success", # CHANGED
+            "error_sanitized": None, # CHANGED
+            "prompt_tokens": None, # CHANGED
+            "completion_tokens": None, # CHANGED
+            "total_tokens": None, # CHANGED
+            "rag_retrieval_count": 0, # CHANGED
+            "models_tried": [], # CHANGED
+            "attempt_details": [], # CHANGED
+            "mlflow_run_id": None, # CHANGED
+            "environment": "staging", # CHANGED
+        }, # CHANGED
+        { # CHANGED
+            "request_id": "11111111-1111-1111-1111-111111111112", # CHANGED
+            "timestamp": "2026-12-27T07:30:00+00:00", # CHANGED
+            "model_used": "gemini-3.1-flash-lite", # CHANGED
+            "primary_model": "gemini-3.5-flash-lite", # CHANGED
+            "input_type": "RAG", # CHANGED
+            "mode": "text_diagnosis", # CHANGED
+            "api_attempt_count": 2, # CHANGED
+            "latency_ms": 450.2, # CHANGED
+            "retry_count": 1, # CHANGED
+            "fallback_count": 1, # CHANGED
+            "status": "success", # CHANGED
+            "error_sanitized": None, # CHANGED
+            "prompt_tokens": 110, # CHANGED
+            "completion_tokens": 80, # CHANGED
+            "total_tokens": 190, # CHANGED
+            "rag_retrieval_count": 3, # CHANGED
+            "models_tried": ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"], # CHANGED
+            "attempt_details": [ # CHANGED
+                {"attempt": 1, "model": "gemini-3.5-flash-lite", "outcome": "fallback", "error_code": "503"}, # CHANGED
+                {"attempt": 2, "model": "gemini-3.1-flash-lite", "outcome": "success", "error_code": None}, # CHANGED
+            ], # CHANGED
+            "mlflow_run_id": None, # CHANGED
+            "environment": "staging", # CHANGED
+        }, # CHANGED
+    ] # CHANGED
+    monkeypatch.setattr( # CHANGED
+        supa_mod, # CHANGED
+        "fetch_telemetry_records", # CHANGED
+        lambda **_kw: {"ok": True, "records": sample_rows, "error": None, "source": "supabase"}, # CHANGED
+    ) # CHANGED
+    at = AppTest.from_file(str(ROOT_DIR / "interface" / "pages" / "1_MLOps_Monitoring.py"), default_timeout=15) # CHANGED
+    at.session_state["mlops_admin_authenticated"] = True # CHANGED
+    at.run() # CHANGED
+    assert not at.exception, f"Dashboard exception: {at.exception}" # CHANGED
+    assert len(at.dataframe) >= 2 # telemetry events + MLflow historical snapshot table # CHANGED

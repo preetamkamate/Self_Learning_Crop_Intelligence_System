@@ -8,6 +8,7 @@ Never uses hardcoded or simulated production data.
 from __future__ import annotations
 
 from datetime import date, datetime, time as dt_time, timedelta, timezone
+import json # CHANGED
 from pathlib import Path
 import sys
 from typing import Any, Dict, List
@@ -103,8 +104,67 @@ def _render_health_panel(health: Dict[str, Any]) -> None:
             )
 
 
+MLFLOW_HISTORY_SNAPSHOT_PATH = ROOT_DIR / "mlops" / "mlflow_training_history.json" # CHANGED
+
+
+def _load_mlflow_history_snapshot( # CHANGED
+    snapshot_path: Path = MLFLOW_HISTORY_SNAPSHOT_PATH, # CHANGED
+) -> Dict[str, Any]: # CHANGED
+    """Load the verified read-only historical export of local MLflow training runs.""" # CHANGED
+    try: # CHANGED
+        if not snapshot_path.is_file(): # CHANGED
+            return {} # CHANGED
+        data = json.loads(snapshot_path.read_text(encoding="utf-8")) # CHANGED
+        return data if isinstance(data, dict) else {} # CHANGED
+    except Exception as exc:  # noqa: BLE001 # CHANGED
+        st.warning(f"Historical MLflow snapshot could not be parsed ({type(exc).__name__}: {exc}).") # CHANGED
+        return {} # CHANGED
+
+
+def _render_mlflow_snapshot(snapshot: Dict[str, Any]) -> None: # CHANGED
+    """Display the exported real local `mlruns/` training metrics transparently.""" # CHANGED
+    runs = snapshot.get("runs") if isinstance(snapshot.get("runs"), list) else [] # CHANGED
+    if not runs: # CHANGED
+        st.info("No historical MLflow training runs available in the exported snapshot.") # CHANGED
+        return # CHANGED
+    st.info( # CHANGED
+        "Showing a **read-only exported snapshot** of the real local `mlruns/` store " # CHANGED
+        "(`mlops/mlflow_training_history.json`), because `mlruns/` is gitignored and absent " # CHANGED
+        "on Streamlit Cloud. This is separate from live Supabase inference monitoring." # CHANGED
+    ) # CHANGED
+    latest = runs[0] # CHANGED
+    latest_metrics = latest.get("metrics") or {} # CHANGED
+    m1, m2, m3, m4 = st.columns(4) # CHANGED
+    m1.metric("RF Training Runs (Snapshot)", len(runs)) # CHANGED
+    m2.metric("Latest Accuracy", f"{float(latest_metrics.get('accuracy', 0.0)):.4f}") # CHANGED
+    m3.metric("Latest F1 Macro", f"{float(latest_metrics.get('f1_macro', 0.0)):.4f}") # CHANGED
+    m4.metric("Latest F1 Weighted", f"{float(latest_metrics.get('f1_weighted', 0.0)):.4f}") # CHANGED
+    st.caption( # CHANGED
+        f"Experiment: `{snapshot.get('experiment_name', DEFAULT_EXPERIMENT_NAME)}` · " # CHANGED
+        f"Latest Run ID: `{latest.get('run_id', 'unknown')}` · " # CHANGED
+        f"Exported: `{snapshot.get('exported_at_utc', 'unknown')}` · " # CHANGED
+        f"Historical inference runs in local `mlruns/`: `{snapshot.get('historical_inference_run_count', 'n/a')}`" # CHANGED
+    ) # CHANGED
+    summary_rows = [ # CHANGED
+        { # CHANGED
+            "run_id": r.get("run_id"), # CHANGED
+            "start_time_utc": r.get("start_time_utc"), # CHANGED
+            "status": r.get("status"), # CHANGED
+            "model_version": (r.get("params") or {}).get("model_version"), # CHANGED
+            "accuracy": (r.get("metrics") or {}).get("accuracy"), # CHANGED
+            "f1_macro": (r.get("metrics") or {}).get("f1_macro"), # CHANGED
+            "f1_weighted": (r.get("metrics") or {}).get("f1_weighted"), # CHANGED
+            "n_estimators": (r.get("params") or {}).get("n_estimators"), # CHANGED
+            "max_depth": (r.get("params") or {}).get("max_depth"), # CHANGED
+            "dataset_n_samples": (r.get("params") or {}).get("dataset_n_samples"), # CHANGED
+        } # CHANGED
+        for r in runs # CHANGED
+    ] # CHANGED
+    st.dataframe(pd.DataFrame(summary_rows), use_container_width=True, hide_index=True) # CHANGED
+
+
 def _render_mlflow_status_section() -> None:
-    """Show read-only summary of preserved local MLflow Random Forest training runs."""
+    """Show native MLflow training runs when present, else the verified exported snapshot.""" # CHANGED
     st.divider()
     st.subheader("Preserved Native MLflow Experiment Tracking (`mlruns/`)")
     st.caption(
@@ -123,6 +183,10 @@ def _render_mlflow_status_section() -> None:
         client = mlflow.tracking.MlflowClient(tracking_uri=tracking_uri)
         exp = client.get_experiment_by_name(DEFAULT_EXPERIMENT_NAME)
         if exp is None:
+            snapshot = _load_mlflow_history_snapshot() # CHANGED
+            if snapshot.get("runs"): # CHANGED
+                _render_mlflow_snapshot(snapshot) # CHANGED
+                return # CHANGED
             st.info(
                 f"No `{DEFAULT_EXPERIMENT_NAME}` experiment found at the current tracking URI "
                 f"(`{tracking_uri}`). Historical `mlruns/` remain intact in the repository."
@@ -135,6 +199,10 @@ def _render_mlflow_status_section() -> None:
             max_results=20,
         )
         if not runs:
+            snapshot = _load_mlflow_history_snapshot() # CHANGED
+            if snapshot.get("runs"): # CHANGED
+                _render_mlflow_snapshot(snapshot) # CHANGED
+                return # CHANGED
             st.info(f"Experiment `{DEFAULT_EXPERIMENT_NAME}` exists with 0 recorded training runs.")
             return
 
@@ -146,6 +214,11 @@ def _render_mlflow_status_section() -> None:
         m4.metric("Latest F1 Weighted", f"{latest.data.metrics.get('f1_weighted', 0.0):.4f}")
         st.caption(f"Tracking URI: `{tracking_uri}` · Latest Run ID: `{latest.info.run_id}`")
     except Exception as exc:  # noqa: BLE001
+        snapshot = _load_mlflow_history_snapshot() # CHANGED
+        if snapshot.get("runs"): # CHANGED
+            st.warning(f"Native MLflow store unavailable ({type(exc).__name__}); falling back to exported snapshot.") # CHANGED
+            _render_mlflow_snapshot(snapshot) # CHANGED
+            return # CHANGED
         st.warning(f"Local MLflow store could not be read in this environment ({type(exc).__name__}: {exc}).")
 
 
@@ -461,8 +534,14 @@ def main() -> None:
         )
         if c in df.columns
     ]
-    st.dataframe(
-        df[display_cols].sort_values("timestamp", ascending=False).head(200),
+    display_df = df[display_cols].sort_values("timestamp", ascending=False).head(200).copy() # CHANGED
+    for json_col in ("models_tried", "attempt_details"): # CHANGED
+        if json_col in display_df.columns: # CHANGED
+            display_df[json_col] = display_df[json_col].apply( # CHANGED
+                lambda v: json.dumps(v, ensure_ascii=False) if isinstance(v, (list, dict)) else ("" if v is None else str(v)) # CHANGED
+            ) # CHANGED
+    st.dataframe( # CHANGED
+        display_df, # CHANGED
         use_container_width=True,
         hide_index=True,
     )

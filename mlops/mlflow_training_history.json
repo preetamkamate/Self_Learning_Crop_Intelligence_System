@@ -1,0 +1,68 @@
+{
+  "source": "exported_local_mlruns_snapshot",
+  "experiment_name": "crop_intelligence_mlops",
+  "experiment_id": "816837720235774360",
+  "exported_at_utc": "2026-12-27T07:35:21.749574+00:00",
+  "note": "Read-only snapshot exported from local mlruns/ (gitignored). Native MLflow remains the live local training store.",
+  "historical_inference_run_count": 80,
+  "runs": [
+    {
+      "run_id": "54c12266751449bc911ca8ec50a4de69",
+      "run_name": "tabular_crop_recommender",
+      "status": "FINISHED",
+      "start_time_utc": "2026-12-12T04:52:00.894000+00:00",
+      "end_time_utc": "2026-12-12T04:52:02.031000+00:00",
+      "params": {
+        "algorithm": "RandomForestClassifier",
+        "dataset_features": "N, P, K, temperature, humidity, ph, rainfall",
+        "dataset_n_classes": "10",
+        "dataset_n_features": "7",
+        "dataset_n_samples": "300",
+        "max_depth": "10",
+        "model_version": "rf-crop-recommender-v1",
+        "n_estimators": "80",
+        "random_state": "42",
+        "scaler": "StandardScaler",
+        "test_size": "0.2"
+      },
+      "metrics": {
+        "accuracy": 0.9667,
+        "f1_macro": 0.9667,
+        "f1_weighted": 0.9667
+      },
+      "artifacts": [
+        "crop_recommender_model",
+        "dataset_metadata.json"
+      ]
+    },
+    {
+      "run_id": "1db71edb849a4d6b9bb667724af978dd",
+      "run_name": "tabular_crop_recommender",
+      "status": "FINISHED",
+      "start_time_utc": "2026-12-11T13:53:38.943000+00:00",
+      "end_time_utc": "2026-12-11T13:53:43.658000+00:00",
+      "params": {
+        "algorithm": "RandomForestClassifier",
+        "dataset_features": "N, P, K, temperature, humidity, ph, rainfall",
+        "dataset_n_classes": "10",
+        "dataset_n_features": "7",
+        "dataset_n_samples": "300",
+        "max_depth": "10",
+        "model_version": "rf-crop-recommender-v1",
+        "n_estimators": "80",
+        "random_state": "42",
+        "scaler": "StandardScaler",
+        "test_size": "0.2"
+      },
+      "metrics": {
+        "accuracy": 0.9667,
+        "f1_macro": 0.9667,
+        "f1_weighted": 0.9667
+      },
+      "artifacts": [
+        "crop_recommender_model",
+        "dataset_metadata.json"
+      ]
+    }
+  ]
+}
