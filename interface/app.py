@@ -52,6 +52,7 @@ st.markdown(
     """
     <style>
     :root {
+        color-scheme: light; /* CHANGED */
         --cis-bg: #F8FAFC;
         --cis-surface: #FFFFFF;
         --cis-mint: #F0FDF4;
@@ -80,22 +81,26 @@ st.markdown(
     [data-testid="stMain"] {
         background: linear-gradient(180deg, #ECFDF5 0%, #F8FAFC 26%, #F8FAFC 100%) !important;
         color: #1E293B !important;
+        color-scheme: light !important; /* CHANGED */
+        scroll-padding-bottom: calc(10.5rem + env(safe-area-inset-bottom, 0px)) !important; /* CHANGED */
         overflow-x: hidden !important;
     }
 
     /* Remove harsh black top bar; blend cleanly with botanical background */
     [data-testid="stHeader"] {
-        background: rgba(248, 250, 252, 0.88) !important;
+        background: rgba(248, 250, 252, 0.94) !important; /* CHANGED */
         backdrop-filter: blur(10px) !important;
-        border-bottom: 1px solid rgba(16, 185, 129, 0.14) !important;
-        color: #1E293B !important;
+        border-bottom: 1px solid rgba(16, 185, 129, 0.18) !important; /* CHANGED */
+        color: #0F172A !important; /* CHANGED */
+        z-index: 80 !important; /* CHANGED */
     }
 
     [data-testid="stToolbar"],
     [data-testid="stToolbar"] button,
     [data-testid="stToolbar"] svg {
-        color: #334155 !important;
-        fill: #334155 !important;
+        color: #0F172A !important; /* CHANGED */
+        fill: #0F172A !important; /* CHANGED */
+        opacity: 1 !important; /* CHANGED */
     }
 
     /* Full-width responsive main container aligned cleanly across all viewports */
@@ -103,7 +108,7 @@ st.markdown(
     [data-testid="stMainBlockContainer"] {
         max-width: 100% !important;
         width: 100% !important;
-        padding: 3.4rem clamp(0.75rem, 2.5vw, 2.25rem) 8.5rem clamp(0.75rem, 2.5vw, 2.25rem) !important;
+        padding: 4.5rem clamp(0.75rem, 2.5vw, 2.25rem) calc(10rem + env(safe-area-inset-bottom, 0px)) clamp(0.75rem, 2.5vw, 2.25rem) !important; /* CHANGED */
         margin: 0 auto !important;
         box-sizing: border-box !important;
     }
@@ -117,11 +122,45 @@ st.markdown(
     .stApp h2,
     .stApp h3,
     .stApp h4,
+    [data-testid="stCaptionContainer"], /* CHANGED */
+    [data-testid="stCaptionContainer"] *, /* CHANGED */
     [data-testid="stMarkdownContainer"] p,
     [data-testid="stMarkdownContainer"] li,
     [data-testid="stMarkdownContainer"] strong {
-        color: #1E293B;
+        color: #111827 !important; /* CHANGED */
     }
+
+    .stApp a, /* CHANGED */
+    [data-testid="stMarkdownContainer"] a { /* CHANGED */
+        color: #047857 !important; /* CHANGED */
+        text-decoration: underline !important; /* CHANGED */
+    } /* CHANGED */
+
+    /* High-contrast expanders & code blocks (override Streamlit dark-mode slate surfaces) */ /* CHANGED */
+    [data-testid="stExpander"], /* CHANGED */
+    [data-testid="stExpander"] details { /* CHANGED */
+        background-color: #F8FAFC !important; /* CHANGED */
+        border: 1px solid #CBD5E1 !important; /* CHANGED */
+        border-radius: 12px !important; /* CHANGED */
+        color: #0F172A !important; /* CHANGED */
+    } /* CHANGED */
+
+    [data-testid="stExpander"] summary, /* CHANGED */
+    [data-testid="stExpander"] summary *, /* CHANGED */
+    [data-testid="stExpander"] svg { /* CHANGED */
+        color: #0F172A !important; /* CHANGED */
+        fill: #0F172A !important; /* CHANGED */
+    } /* CHANGED */
+
+    [data-testid="stCode"], /* CHANGED */
+    [data-testid="stCode"] pre, /* CHANGED */
+    [data-testid="stCode"] code, /* CHANGED */
+    .stApp pre, /* CHANGED */
+    .stApp code { /* CHANGED */
+        background-color: #F1F5F9 !important; /* CHANGED */
+        color: #0F172A !important; /* CHANGED */
+        border-color: #CBD5E1 !important; /* CHANGED */
+    } /* CHANGED */
 
     /* Keep header horizontal row side-by-side on all viewports */
     [data-testid="stHorizontalBlock"]:has(.cis-header-anchor) {
@@ -137,6 +176,9 @@ st.markdown(
         padding: 0.85rem 1.1rem !important;
         box-shadow: 0 4px 14px rgba(16, 185, 129, 0.08) !important;
         margin-bottom: 0.75rem !important;
+        position: relative !important; /* CHANGED */
+        z-index: 20 !important; /* CHANGED */
+        overflow: visible !important; /* CHANGED */
     }
 
     [data-testid="stHorizontalBlock"]:has(.cis-header-anchor) > div:first-child {
@@ -187,51 +229,107 @@ st.markdown(
     }
 
     /* Top-right 3-dot (⋮) popover button */
+    div[data-testid="stPopover"] { /* CHANGED */
+        display: flex !important; /* CHANGED */
+        justify-content: flex-end !important; /* CHANGED */
+        overflow: visible !important; /* CHANGED */
+    } /* CHANGED */
+
     div[data-testid="stPopover"] > button {
+        display: inline-flex !important; /* CHANGED */
+        align-items: center !important; /* CHANGED */
+        justify-content: center !important; /* CHANGED */
+        gap: 0.15rem !important; /* CHANGED */
         border-radius: 999px !important;
-        border: 1px solid #10B981 !important;
+        border: 2px solid #047857 !important; /* CHANGED */
         background-color: #ECFDF5 !important;
-        color: #065F46 !important;
-        font-size: 1.2rem !important;
+        color: #064E3B !important; /* CHANGED */
+        font-size: 1.35rem !important; /* CHANGED */
         font-weight: 700 !important;
-        min-height: 2.4rem !important;
-        min-width: 2.4rem !important;
-        padding: 0 0.65rem !important;
-        box-shadow: 0 1px 4px rgba(16, 185, 129, 0.15) !important;
+        line-height: 1 !important; /* CHANGED */
+        white-space: nowrap !important; /* CHANGED */
+        min-height: 2.75rem !important; /* CHANGED */
+        min-width: 2.75rem !important; /* CHANGED */
+        width: auto !important; /* CHANGED */
+        padding: 0 0.7rem !important; /* CHANGED */
+        box-shadow: 0 2px 6px rgba(6, 78, 59, 0.18) !important; /* CHANGED */
+        opacity: 1 !important; /* CHANGED */
+        overflow: visible !important; /* CHANGED */
         transition: all 0.15s ease !important;
     }
 
-    div[data-testid="stPopover"] > button:hover {
-        background-color: #10B981 !important;
+    div[data-testid="stPopover"] > button:hover, /* CHANGED */
+    div[data-testid="stPopover"] > button:focus-visible { /* CHANGED */
+        background-color: #047857 !important; /* CHANGED */
+        border-color: #064E3B !important; /* CHANGED */
         color: #FFFFFF !important;
     }
 
     div[data-testid="stPopover"] > button p,
-    div[data-testid="stPopover"] > button span {
+    div[data-testid="stPopover"] > button span, /* CHANGED */
+    div[data-testid="stPopover"] > button div { /* CHANGED */
         color: inherit !important;
+        opacity: 1 !important; /* CHANGED */
     }
+
+    div[data-testid="stPopover"] > button svg { /* CHANGED */
+        color: inherit !important; /* CHANGED */
+        fill: currentColor !important; /* CHANGED */
+        stroke: currentColor !important; /* CHANGED */
+        opacity: 1 !important; /* CHANGED */
+    } /* CHANGED */
 
     /* Popover body contrast & inputs */
     [data-testid="stPopoverBody"] {
         background-color: #FFFFFF !important;
-        color: #1E293B !important;
-        border: 1px solid #D1FAE5 !important;
+        color: #111827 !important; /* CHANGED */
+        border: 1px solid #10B981 !important; /* CHANGED */
         border-radius: 16px !important;
-        box-shadow: 0 12px 30px rgba(15, 23, 42, 0.12) !important;
+        box-shadow: 0 12px 30px rgba(15, 23, 42, 0.18) !important; /* CHANGED */
+        z-index: 120 !important; /* CHANGED */
     }
 
     [data-testid="stPopoverBody"] label,
     [data-testid="stPopoverBody"] p,
     [data-testid="stPopoverBody"] h4,
-    [data-testid="stPopoverBody"] span {
-        color: #1E293B !important;
+    [data-testid="stPopoverBody"] span, /* CHANGED */
+    [data-testid="stPopoverBody"] div { /* CHANGED */
+        color: #111827 !important; /* CHANGED */
     }
 
     [data-testid="stPopoverBody"] input {
         background-color: #F8FAFC !important;
-        color: #1E293B !important;
-        border-color: #CBD5E1 !important;
+        color: #111827 !important; /* CHANGED */
+        -webkit-text-fill-color: #111827 !important; /* CHANGED */
+        border-color: #94A3B8 !important; /* CHANGED */
     }
+
+    [data-testid="stPopoverBody"] button:not([kind="primary"]) { /* CHANGED */
+        background-color: #F1F5F9 !important; /* CHANGED */
+        color: #0F172A !important; /* CHANGED */
+        border-color: #CBD5E1 !important; /* CHANGED */
+    } /* CHANGED */
+
+    [data-testid="stPopoverBody"] button:not([kind="primary"]) svg { /* CHANGED */
+        fill: #0F172A !important; /* CHANGED */
+        color: #0F172A !important; /* CHANGED */
+    } /* CHANGED */
+
+    [data-testid="stPopoverBody"] [data-testid="stNumberInputContainer"] { /* CHANGED */
+        background-color: #F8FAFC !important; /* CHANGED */
+        border-color: #94A3B8 !important; /* CHANGED */
+    } /* CHANGED */
+
+    [data-testid="stPopoverBody"] [data-baseweb="slider"] [role="slider"] { /* CHANGED */
+        background-color: #047857 !important; /* CHANGED */
+        border-color: #047857 !important; /* CHANGED */
+    } /* CHANGED */
+
+    [data-testid="stPopoverBody"] .stButton > button[kind="primary"], /* CHANGED */
+    [data-testid="stPopoverBody"] .stButton > button[kind="primary"] * { /* CHANGED */
+        background-color: #047857 !important; /* CHANGED */
+        color: #FFFFFF !important; /* CHANGED */
+    } /* CHANGED */
 
     /* Welcome Hero Card */
     .cis-welcome {
@@ -302,61 +400,125 @@ st.markdown(
     }
 
     /* 3 Vibrant Quick-Action Prompt Chips */
+    [data-testid="stElementContainer"]:has(.cis-chips-anchor), /* CHANGED */
+    .element-container:has(.cis-chips-anchor), /* CHANGED */
+    [data-testid="stMarkdown"]:has(.cis-chips-anchor) { /* CHANGED */
+        display: none !important; /* CHANGED */
+        height: 0 !important; /* CHANGED */
+        min-height: 0 !important; /* CHANGED */
+        margin: 0 !important; /* CHANGED */
+        padding: 0 !important; /* CHANGED */
+    } /* CHANGED */
+
     [data-testid="stHorizontalBlock"]:has(.cis-chips-anchor) {
+        display: flex !important; /* CHANGED */
+        align-items: stretch !important; /* CHANGED */
         gap: 0.65rem !important;
-        margin-bottom: 1rem !important;
+        margin: 0.35rem 0 1rem 0 !important; /* CHANGED */
     }
+
+    [data-testid="stHorizontalBlock"]:has(.cis-chips-anchor) > div { /* CHANGED */
+        display: flex !important; /* CHANGED */
+        flex-direction: column !important; /* CHANGED */
+        justify-content: center !important; /* CHANGED */
+        min-width: 0 !important; /* CHANGED */
+    } /* CHANGED */
+
+    [data-testid="stHorizontalBlock"]:has(.cis-chips-anchor) [data-testid="stVerticalBlock"], /* CHANGED */
+    [data-testid="stHorizontalBlock"]:has(.cis-chips-anchor) [data-testid="stVerticalBlockBorderWrapper"], /* CHANGED */
+    [data-testid="stHorizontalBlock"]:has(.cis-chips-anchor) [data-testid="stElementContainer"], /* CHANGED */
+    [data-testid="stHorizontalBlock"]:has(.cis-chips-anchor) .element-container, /* CHANGED */
+    [data-testid="stHorizontalBlock"]:has(.cis-chips-anchor) .stButton { /* CHANGED */
+        gap: 0 !important; /* CHANGED */
+        margin: 0 !important; /* CHANGED */
+        padding: 0 !important; /* CHANGED */
+        width: 100% !important; /* CHANGED */
+        height: 100% !important; /* CHANGED */
+    } /* CHANGED */
+
+    [data-testid="stHorizontalBlock"]:has(.cis-chips-anchor) .stButton > button { /* CHANGED */
+        display: flex !important; /* CHANGED */
+        align-items: center !important; /* CHANGED */
+        justify-content: center !important; /* CHANGED */
+        width: 100% !important; /* CHANGED */
+        height: 100% !important; /* CHANGED */
+        min-height: 2.9rem !important; /* CHANGED */
+        margin: 0 !important; /* CHANGED */
+        text-align: center !important; /* CHANGED */
+        opacity: 1 !important; /* CHANGED */
+    } /* CHANGED */
 
     /* Chip 1: Emerald */
     [data-testid="stHorizontalBlock"]:has(.cis-chips-anchor) > div:nth-child(1) .stButton > button {
         background: linear-gradient(135deg, #ECFDF5, #D1FAE5) !important;
-        border: 1.5px solid #10B981 !important;
-        color: #065F46 !important;
+        border: 1.5px solid #059669 !important; /* CHANGED */
+        color: #064E3B !important; /* CHANGED */
     }
-    [data-testid="stHorizontalBlock"]:has(.cis-chips-anchor) > div:nth-child(1) .stButton > button p {
-        color: #065F46 !important;
+    [data-testid="stHorizontalBlock"]:has(.cis-chips-anchor) > div:nth-child(1) .stButton > button p, /* CHANGED */
+    [data-testid="stHorizontalBlock"]:has(.cis-chips-anchor) > div:nth-child(1) .stButton > button span { /* CHANGED */
+        color: #064E3B !important; /* CHANGED */
     }
     [data-testid="stHorizontalBlock"]:has(.cis-chips-anchor) > div:nth-child(1) .stButton > button:hover {
-        background: #10B981 !important;
+        background: #059669 !important; /* CHANGED */
         color: #FFFFFF !important;
     }
-    [data-testid="stHorizontalBlock"]:has(.cis-chips-anchor) > div:nth-child(1) .stButton > button:hover p {
+    [data-testid="stHorizontalBlock"]:has(.cis-chips-anchor) > div:nth-child(1) .stButton > button:hover p, /* CHANGED */
+    [data-testid="stHorizontalBlock"]:has(.cis-chips-anchor) > div:nth-child(1) .stButton > button:hover span { /* CHANGED */
         color: #FFFFFF !important;
     }
 
     /* Chip 2: Teal */
     [data-testid="stHorizontalBlock"]:has(.cis-chips-anchor) > div:nth-child(2) .stButton > button {
         background: linear-gradient(135deg, #F0FDFA, #CCFBF1) !important;
-        border: 1.5px solid #0D9488 !important;
-        color: #115E59 !important;
+        border: 1.5px solid #0F766E !important; /* CHANGED */
+        color: #134E4A !important; /* CHANGED */
     }
-    [data-testid="stHorizontalBlock"]:has(.cis-chips-anchor) > div:nth-child(2) .stButton > button p {
-        color: #115E59 !important;
+    [data-testid="stHorizontalBlock"]:has(.cis-chips-anchor) > div:nth-child(2) .stButton > button p, /* CHANGED */
+    [data-testid="stHorizontalBlock"]:has(.cis-chips-anchor) > div:nth-child(2) .stButton > button span { /* CHANGED */
+        color: #134E4A !important; /* CHANGED */
     }
     [data-testid="stHorizontalBlock"]:has(.cis-chips-anchor) > div:nth-child(2) .stButton > button:hover {
-        background: #0D9488 !important;
+        background: #0F766E !important; /* CHANGED */
         color: #FFFFFF !important;
     }
-    [data-testid="stHorizontalBlock"]:has(.cis-chips-anchor) > div:nth-child(2) .stButton > button:hover p {
+    [data-testid="stHorizontalBlock"]:has(.cis-chips-anchor) > div:nth-child(2) .stButton > button:hover p, /* CHANGED */
+    [data-testid="stHorizontalBlock"]:has(.cis-chips-anchor) > div:nth-child(2) .stButton > button:hover span { /* CHANGED */
         color: #FFFFFF !important;
     }
 
     /* Chip 3: Amber */
     [data-testid="stHorizontalBlock"]:has(.cis-chips-anchor) > div:nth-child(3) .stButton > button {
         background: linear-gradient(135deg, #FFFBEB, #FEF3C7) !important;
-        border: 1.5px solid #F59E0B !important;
-        color: #92400E !important;
+        border: 1.5px solid #D97706 !important; /* CHANGED */
+        color: #78350F !important; /* CHANGED */
     }
-    [data-testid="stHorizontalBlock"]:has(.cis-chips-anchor) > div:nth-child(3) .stButton > button p {
-        color: #92400E !important;
+    [data-testid="stHorizontalBlock"]:has(.cis-chips-anchor) > div:nth-child(3) .stButton > button p, /* CHANGED */
+    [data-testid="stHorizontalBlock"]:has(.cis-chips-anchor) > div:nth-child(3) .stButton > button span { /* CHANGED */
+        color: #78350F !important; /* CHANGED */
     }
     [data-testid="stHorizontalBlock"]:has(.cis-chips-anchor) > div:nth-child(3) .stButton > button:hover {
-        background: #F59E0B !important;
+        background: #B45309 !important; /* CHANGED */
         color: #FFFFFF !important;
     }
-    [data-testid="stHorizontalBlock"]:has(.cis-chips-anchor) > div:nth-child(3) .stButton > button:hover p {
+    [data-testid="stHorizontalBlock"]:has(.cis-chips-anchor) > div:nth-child(3) .stButton > button:hover p, /* CHANGED */
+    [data-testid="stHorizontalBlock"]:has(.cis-chips-anchor) > div:nth-child(3) .stButton > button:hover span { /* CHANGED */
         color: #FFFFFF !important;
     }
+
+    .cis-samples-heading { /* CHANGED */
+        font-size: 0.78rem; /* CHANGED */
+        font-weight: 700; /* CHANGED */
+        color: #064E3B !important; /* CHANGED */
+        margin: 0.65rem 0 0.25rem 0; /* CHANGED */
+        letter-spacing: 0.02em; /* CHANGED */
+        text-transform: uppercase; /* CHANGED */
+    } /* CHANGED */
+
+    .cis-bottom-spacer { /* CHANGED */
+        height: calc(5.5rem + env(safe-area-inset-bottom, 0px)); /* CHANGED */
+        width: 100%; /* CHANGED */
+        pointer-events: none; /* CHANGED */
+    } /* CHANGED */
 
     /* Chat Message Containers — opaque, high-contrast cards over farm wallpaper */
     [data-testid="stChatMessage"] {
@@ -399,12 +561,22 @@ st.markdown(
         color: #ffffff !important;
     }
 
-    [data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarAssistant"]) *,
-    [data-testid="stChatMessage"]:has([aria-label="Chat message from assistant"]) *,
-    .cis-assistant-card * {
+    [data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarAssistant"]) :not(.cis-assistant-meta):not(a), /* CHANGED */
+    [data-testid="stChatMessage"]:has([aria-label="Chat message from assistant"]) :not(.cis-assistant-meta):not(a), /* CHANGED */
+    .cis-assistant-card :not(.cis-assistant-meta):not(a) { /* CHANGED */
         color: #111827 !important;
         opacity: 1 !important;
     }
+
+    [data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarAssistant"]) .cis-assistant-meta, /* CHANGED */
+    [data-testid="stChatMessage"]:has([aria-label="Chat message from assistant"]) .cis-assistant-meta { /* CHANGED */
+        color: #065f46 !important; /* CHANGED */
+    } /* CHANGED */
+
+    [data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarAssistant"]) a, /* CHANGED */
+    [data-testid="stChatMessage"]:has([aria-label="Chat message from assistant"]) a { /* CHANGED */
+        color: #047857 !important; /* CHANGED */
+    } /* CHANGED */
 
     [data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarAssistant"]) strong,
     [data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarAssistant"]) b,
@@ -497,10 +669,11 @@ st.markdown(
         left: 0 !important;
         right: 0 !important;
         z-index: 90 !important;
-        background: rgba(248, 250, 252, 0.94) !important;
+        padding-bottom: env(safe-area-inset-bottom, 0px) !important; /* CHANGED */
+        background: rgba(248, 250, 252, 0.96) !important; /* CHANGED */
         backdrop-filter: blur(12px) !important;
-        border-top: 1px solid #D1FAE5 !important;
-        box-shadow: 0 -4px 20px rgba(6, 78, 59, 0.06) !important;
+        border-top: 1px solid #A7F3D0 !important; /* CHANGED */
+        box-shadow: 0 -4px 20px rgba(6, 78, 59, 0.08) !important; /* CHANGED */
     }
 
     [data-testid="stBottom"] > div,
@@ -527,7 +700,9 @@ st.markdown(
         border-radius: 24px !important;
         box-shadow: 0 4px 16px rgba(6, 78, 59, 0.10) !important;
         padding: 0.35rem 0.65rem !important;
-        overflow: hidden !important;
+        max-height: 35vh !important; /* CHANGED */
+        overflow-y: auto !important; /* CHANGED */
+        overflow-x: hidden !important; /* CHANGED */
         transition: border-color 0.18s ease, box-shadow 0.18s ease !important;
     }
 
@@ -590,7 +765,7 @@ st.markdown(
     @media (max-width: 1024px) {
         .block-container,
         [data-testid="stMainBlockContainer"] {
-            padding: 3.25rem clamp(0.75rem, 2.5vw, 1.5rem) 8rem clamp(0.75rem, 2.5vw, 1.5rem) !important;
+            padding: 4.35rem clamp(0.75rem, 2.5vw, 1.5rem) calc(10.5rem + env(safe-area-inset-bottom, 0px)) clamp(0.75rem, 2.5vw, 1.5rem) !important; /* CHANGED */
         }
 
         [data-testid="stBottom"] > div,
@@ -602,7 +777,7 @@ st.markdown(
     @media (max-width: 768px) {
         .block-container,
         [data-testid="stMainBlockContainer"] {
-            padding: 3.1rem 0.75rem 7.5rem 0.75rem !important;
+            padding: 4.25rem 0.75rem calc(11rem + env(safe-area-inset-bottom, 0px)) 0.75rem !important; /* CHANGED */
         }
 
         [data-testid="stBottom"] > div,
@@ -618,6 +793,13 @@ st.markdown(
         [data-testid="stHorizontalBlock"]:has(.cis-header-anchor) {
             padding: 0.7rem 0.85rem !important;
         }
+
+        div[data-testid="stPopover"] > button { /* CHANGED */
+            min-height: 2.6rem !important; /* CHANGED */
+            min-width: 2.6rem !important; /* CHANGED */
+            font-size: 1.25rem !important; /* CHANGED */
+            padding: 0 0.55rem !important; /* CHANGED */
+        } /* CHANGED */
 
         .cis-title {
             font-size: 1.15rem !important;
@@ -673,6 +855,25 @@ def get_router() -> CropRouter:
     return CropRouter()
 
 
+SAMPLE_PROMPTS = ( # CHANGED
+    { # CHANGED
+        "key": "sample_btn_corn_gls", # CHANGED
+        "label": "Corn Gray Leaf Spot", # CHANGED
+        "prompt": "Diagnose rectangular gray lesions on corn leaves and advise treatment.", # CHANGED
+    }, # CHANGED
+    { # CHANGED
+        "key": "sample_btn_apple_scab", # CHANGED
+        "label": "Apple Scab Plan", # CHANGED
+        "prompt": "Diagnose olive-green velvety scab spots on apple leaves.", # CHANGED
+    }, # CHANGED
+    { # CHANGED
+        "key": "sample_btn_soil_npk", # CHANGED
+        "label": "Evaluate Soil NPK & pH", # CHANGED
+        "prompt": "Evaluate my current soil NPK and pH parameters and suggest improvements.", # CHANGED
+    }, # CHANGED
+) # CHANGED
+
+
 def _init_session_state() -> None:
     """Initialize chat messages and soil NPK/pH defaults."""
     if "messages" not in st.session_state:
@@ -689,6 +890,30 @@ def _init_session_state() -> None:
         st.session_state.crop_hint = ""
     if "pending_prompt" not in st.session_state:
         st.session_state.pending_prompt = None
+    if "sample_click_count" not in st.session_state: # CHANGED
+        st.session_state.sample_click_count = 0 # CHANGED
+
+
+def _queue_sample_prompt(prompt_text: str) -> None: # CHANGED
+    """Safely queue a built-in example prompt via button callback for repeated clicks.""" # CHANGED
+    st.session_state.pending_prompt = str(prompt_text) # CHANGED
+    st.session_state.sample_click_count = int(st.session_state.get("sample_click_count", 0)) + 1 # CHANGED
+
+
+def _consume_pending_prompt() -> Optional[str]: # CHANGED
+    """Atomically read and clear queued sample prompt before running inference.""" # CHANGED
+    queued = st.session_state.get("pending_prompt") # CHANGED
+    st.session_state.pending_prompt = None # CHANGED
+    if isinstance(queued, str) and queued.strip(): # CHANGED
+        return queued.strip() # CHANGED
+    return None # CHANGED
+
+
+def _reset_chat_state() -> None: # CHANGED
+    """Reset conversation and queued sample state safely without mutating active widget keys.""" # CHANGED
+    st.session_state.messages = [] # CHANGED
+    st.session_state.pending_prompt = None # CHANGED
+    st.session_state.sample_click_count = 0 # CHANGED
 
 
 def _render_header() -> None:
@@ -775,7 +1000,7 @@ def _render_header() -> None:
             )
 
             if st.button("Clear Chat", type="primary", use_container_width=True):
-                st.session_state.messages = []
+                _reset_chat_state() # CHANGED
                 st.rerun()
 
             try: # CHANGED
@@ -786,6 +1011,25 @@ def _render_header() -> None:
                     st.page_link("pages/1_MLOps_Monitoring.py", label="Admin MLOps Monitoring") # CHANGED
             except Exception:  # noqa: BLE001 # CHANGED
                 pass # CHANGED
+
+
+def _render_sample_buttons(show_heading: bool = False) -> None: # CHANGED
+    """Render aligned, repeatedly clickable built-in example buttons.""" # CHANGED
+    if show_heading: # CHANGED
+        st.markdown('<div class="cis-samples-heading">Quick Examples</div>', unsafe_allow_html=True) # CHANGED
+
+    columns = st.columns(3, vertical_alignment="center") # CHANGED
+    for idx, (col, sample) in enumerate(zip(columns, SAMPLE_PROMPTS)): # CHANGED
+        with col: # CHANGED
+            if idx == 0: # CHANGED
+                st.markdown('<span class="cis-chips-anchor"></span>', unsafe_allow_html=True) # CHANGED
+            st.button( # CHANGED
+                sample["label"], # CHANGED
+                key=sample["key"], # CHANGED
+                on_click=_queue_sample_prompt, # CHANGED
+                args=(sample["prompt"],), # CHANGED
+                use_container_width=True, # CHANGED
+            ) # CHANGED
 
 
 def _render_welcome() -> None:
@@ -804,17 +1048,7 @@ def _render_welcome() -> None:
         unsafe_allow_html=True,
     )
 
-    c1, c2, c3 = st.columns(3)
-    with c1:
-        st.markdown('<span class="cis-chips-anchor"></span>', unsafe_allow_html=True)
-        if st.button("Corn Gray Leaf Spot", use_container_width=True):
-            st.session_state.pending_prompt = "Diagnose rectangular gray lesions on corn leaves and advise treatment."
-    with c2:
-        if st.button("Apple Scab Plan", use_container_width=True):
-            st.session_state.pending_prompt = "Diagnose olive-green velvety scab spots on apple leaves."
-    with c3:
-        if st.button("Evaluate Soil NPK & pH", use_container_width=True):
-            st.session_state.pending_prompt = "Evaluate my current soil NPK and pH parameters and suggest improvements."
+    _render_sample_buttons(show_heading=False) # CHANGED
 
 
 def _format_assistant_caption(result: Dict[str, Any]) -> str:
@@ -946,6 +1180,16 @@ def main() -> None:
                 msg.get("error_detail"),
             )
 
+    queued_prompt = _consume_pending_prompt() # CHANGED
+    if queued_prompt is not None: # CHANGED
+        _process_turn(queued_prompt, None) # CHANGED
+        st.rerun() # CHANGED
+
+    if st.session_state.messages: # CHANGED
+        _render_sample_buttons(show_heading=True) # CHANGED
+
+    st.markdown('<div class="cis-bottom-spacer" aria-hidden="true"></div>', unsafe_allow_html=True) # CHANGED
+
     # Fixed bottom chat input with embedded + attachment button & drag-and-drop support
     submission = st.chat_input(
         "Ask about crop diseases, NPK fertility, or attach (+) / drop a plant photo...",
@@ -953,18 +1197,13 @@ def main() -> None:
         file_type=["png", "jpg", "jpeg", "webp"],
     )
 
-    if st.session_state.pending_prompt:
-        queued = st.session_state.pending_prompt
-        st.session_state.pending_prompt = None
-        _process_turn(queued, None)
-        st.rerun()
-
     if submission is not None:
         text_val = getattr(submission, "text", "") if not isinstance(submission, str) else submission
         files = getattr(submission, "files", []) if not isinstance(submission, str) else []
         image_bytes = files[0].getvalue() if files else None
         if (text_val and text_val.strip()) or image_bytes is not None:
             _process_turn(text_val or "", image_bytes)
+            st.rerun() # CHANGED
 
     attach_parallax_controller()
 

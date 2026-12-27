@@ -432,6 +432,9 @@ def main() -> None:
             "timestamp",
             "request_id",
             "model_used",
+            "primary_model", # CHANGED
+            "models_tried", # CHANGED
+            "attempt_details", # CHANGED
             "input_type",
             "mode",
             "api_attempt_count",

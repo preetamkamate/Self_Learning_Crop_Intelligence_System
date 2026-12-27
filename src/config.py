@@ -252,6 +252,37 @@ def is_retryable_gemini_error(exc: Exception) -> bool:
     return any(token in upper_msg for token in ("503", "UNAVAILABLE", "429", "RESOURCE_EXHAUSTED"))
 
 
+def _extract_error_code(exc: Exception) -> str: # CHANGED
+    """Return a sanitized error code token without leaking raw prompts, URLs, or secrets.""" # CHANGED
+    if isinstance(exc, TimeoutError): # CHANGED
+        return "TIMEOUT" # CHANGED
+    if isinstance(exc, ConnectionError): # CHANGED
+        return "CONNECTION_ERROR" # CHANGED
+    if isinstance(exc, ValueError) and "Empty response text" in str(exc): # CHANGED
+        return "EMPTY_RESPONSE" # CHANGED
+    code = getattr(exc, "code", None) or getattr(exc, "status_code", None) # CHANGED
+    if isinstance(code, int) and 100 <= code <= 599: # CHANGED
+        return str(code) # CHANGED
+    upper_msg = str(exc).upper() # CHANGED
+    for http_code in ("429", "503", "500", "502", "504", "404", "403", "401", "400", "408"): # CHANGED
+        if re.search(rf"\b{http_code}\b", upper_msg): # CHANGED
+            return http_code # CHANGED
+    for token in ("RESOURCE_EXHAUSTED", "UNAVAILABLE", "DEADLINE_EXCEEDED"): # CHANGED
+        if token in upper_msg: # CHANGED
+            return token # CHANGED
+    return type(exc).__name__[:40] # CHANGED
+
+
+def _safe_extract_token_usage(api_response: Any) -> Dict[str, Optional[int]]: # CHANGED
+    """Safely extract optional token usage without risking a post-success failure.""" # CHANGED
+    try: # CHANGED
+        from mlops.supabase_telemetry import extract_token_usage # CHANGED
+
+        return extract_token_usage(api_response) # CHANGED
+    except Exception:  # noqa: BLE001 # CHANGED
+        return {"prompt_tokens": None, "completion_tokens": None, "total_tokens": None} # CHANGED
+
+
 def generate_content_with_fallback(
     client: Any,
     contents: Any,
@@ -271,6 +302,7 @@ def generate_content_with_fallback(
     candidates = build_model_fallback_chain(primary_model=primary_model, model_chain=model_chain)
     last_exc: Optional[Exception] = None
     models_tried: List[str] = [] # CHANGED
+    attempt_details: List[Dict[str, Any]] = [] # CHANGED
     api_attempt_count = 0 # CHANGED
     fallback_count = 0 # CHANGED
 
@@ -288,23 +320,39 @@ def generate_content_with_fallback(
             raw_text = (getattr(api_response, "text", None) or "").strip()
             if not raw_text:
                 raise ValueError(f"Empty response text returned by Gemini model '{candidate_model}'.")
+            attempt_details.append( # CHANGED
+                { # CHANGED
+                    "attempt": api_attempt_count, # CHANGED
+                    "model": candidate_model, # CHANGED
+                    "outcome": "success", # CHANGED
+                    "error_code": None, # CHANGED
+                } # CHANGED
+            ) # CHANGED
             if return_telemetry: # CHANGED
-                from mlops.supabase_telemetry import extract_token_usage # CHANGED
-
                 telemetry: Dict[str, Any] = { # CHANGED
                     "api_attempt_count": api_attempt_count, # CHANGED
                     "retry_count": max(0, api_attempt_count - 1), # CHANGED
                     "fallback_count": fallback_count, # CHANGED
                     "primary_model": candidates[0], # CHANGED
                     "models_tried": list(models_tried), # CHANGED
-                    "token_usage": extract_token_usage(api_response), # CHANGED
+                    "attempt_details": list(attempt_details), # CHANGED
+                    "token_usage": _safe_extract_token_usage(api_response), # CHANGED
                 } # CHANGED
                 return api_response, candidate_model, telemetry # CHANGED
             return api_response, candidate_model
         except Exception as exc:  # noqa: BLE001
             last_exc = exc
             has_next = idx < len(candidates) - 1
-            if has_next and is_retryable_gemini_error(exc):
+            will_fallback = has_next and is_retryable_gemini_error(exc) # CHANGED
+            attempt_details.append( # CHANGED
+                { # CHANGED
+                    "attempt": api_attempt_count, # CHANGED
+                    "model": candidate_model, # CHANGED
+                    "outcome": "fallback" if will_fallback else "error", # CHANGED
+                    "error_code": _extract_error_code(exc), # CHANGED
+                } # CHANGED
+            ) # CHANGED
+            if will_fallback: # CHANGED
                 next_model = candidates[idx + 1]
                 fallback_count += 1 # CHANGED
                 logger.warning(
@@ -329,6 +377,7 @@ def generate_content_with_fallback(
                         "fallback_count": fallback_count, # CHANGED
                         "primary_model": candidates[0] if candidates else None, # CHANGED
                         "models_tried": list(models_tried), # CHANGED
+                        "attempt_details": list(attempt_details), # CHANGED
                         "token_usage": {"prompt_tokens": None, "completion_tokens": None, "total_tokens": None}, # CHANGED
                     }, # CHANGED
                 ) # CHANGED

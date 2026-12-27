@@ -22,7 +22,7 @@ import os
 from pathlib import Path
 import pickle
 import tempfile
-from typing import Any, Dict, List, Mapping, Optional
+from typing import Any, Dict, List, Mapping, Optional, Sequence # CHANGED
 import uuid # CHANGED
 
 logger = logging.getLogger(__name__)
@@ -205,6 +205,8 @@ def log_inference_event(
     token_usage: Optional[Mapping[str, Optional[int]]] = None, # CHANGED
     rag_retrieval_count: Optional[int] = None, # CHANGED
     primary_model: Optional[str] = None, # CHANGED
+    models_tried: Optional[Sequence[str]] = None, # CHANGED
+    attempt_details: Optional[Sequence[Mapping[str, Any]]] = None, # CHANGED
     log_to_supabase: Optional[bool] = None, # CHANGED
 ) -> Dict[str, Any]:
     """
@@ -225,12 +227,16 @@ def log_inference_event(
         else max(0, int(meta_dict.get("kb_matches") or 0)) # CHANGED
     ) # CHANGED
     resolved_tokens = dict(token_usage) if isinstance(token_usage, Mapping) else {} # CHANGED
+    resolved_models_tried = [str(m) for m in models_tried] if models_tried else [] # CHANGED
+    resolved_attempt_details = [dict(a) for a in attempt_details if isinstance(a, Mapping)] if attempt_details else [] # CHANGED
     record: Dict[str, Any] = {
         "request_id": resolved_request_id, # CHANGED
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "run_id": None,
         "model_version": str(model_version or "unknown"),
         "primary_model": str(primary_model) if primary_model else None, # CHANGED
+        "models_tried": resolved_models_tried, # CHANGED
+        "attempt_details": resolved_attempt_details, # CHANGED
         "input_type": canonical_input_type,
         "api_attempt_count": resolved_api_attempts, # CHANGED
         "latency_ms": round(max(0.0, float(latency_ms)), 3),
@@ -265,6 +271,8 @@ def log_inference_event(
                     params_payload["mode"] = _truncate_param(meta_dict["mode"])
                 if meta_dict.get("kb_datasets"):
                     params_payload["kb_datasets"] = _truncate_param(meta_dict["kb_datasets"])
+                if resolved_models_tried: # CHANGED
+                    params_payload["models_tried"] = _truncate_param(" -> ".join(resolved_models_tried)) # CHANGED
                 if record["error"]:
                     params_payload["error_summary"] = _truncate_param(record["error"])
 

@@ -31,6 +31,8 @@ CREATE TABLE IF NOT EXISTS public.inference_telemetry (
     completion_tokens   INTEGER CHECK (completion_tokens IS NULL OR completion_tokens >= 0),
     total_tokens        INTEGER CHECK (total_tokens IS NULL OR total_tokens >= 0),
     rag_retrieval_count INTEGER NOT NULL DEFAULT 0 CHECK (rag_retrieval_count >= 0),
+    models_tried        JSONB NOT NULL DEFAULT '[]'::jsonb, -- CHANGED
+    attempt_details     JSONB NOT NULL DEFAULT '[]'::jsonb, -- CHANGED
     mlflow_run_id       TEXT,
     environment         TEXT NOT NULL DEFAULT 'production',
     created_at          TIMESTAMPTZ NOT NULL DEFAULT timezone('utc', now())
@@ -83,3 +85,12 @@ COMMENT ON COLUMN public.inference_telemetry.fallback_count IS
     'Count of model-to-model failovers plus offline KB fallback transitions.';
 COMMENT ON COLUMN public.inference_telemetry.error_sanitized IS
     'Redacted and truncated operational error summary with secrets/PII stripped.';
+COMMENT ON COLUMN public.inference_telemetry.models_tried IS -- CHANGED
+    'Ordered JSON array of model IDs attempted for this logical request.'; -- CHANGED
+COMMENT ON COLUMN public.inference_telemetry.attempt_details IS -- CHANGED
+    'Ordered JSON array of sanitized per-attempt objects: {attempt, model, outcome, error_code}.'; -- CHANGED
+
+-- Idempotent additive upgrade for existing deployments (run only after approval) -- CHANGED
+ALTER TABLE public.inference_telemetry -- CHANGED
+    ADD COLUMN IF NOT EXISTS models_tried JSONB NOT NULL DEFAULT '[]'::jsonb, -- CHANGED
+    ADD COLUMN IF NOT EXISTS attempt_details JSONB NOT NULL DEFAULT '[]'::jsonb; -- CHANGED

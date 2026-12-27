@@ -351,6 +351,8 @@ class CropRouter:
                     fallback_count=0, # CHANGED
                     rag_retrieval_count=0, # CHANGED
                     primary_model=self.model_name, # CHANGED
+                    models_tried=[], # CHANGED
+                    attempt_details=[], # CHANGED
                     metadata={
                         "mode": "greeting",
                         "kb_matches": 0,
@@ -431,6 +433,8 @@ class CropRouter:
         fallback_count = 0 # CHANGED
         token_usage: Optional[Dict[str, Optional[int]]] = None # CHANGED
         primary_model_used = candidates[0] if candidates else self.model_name # CHANGED
+        models_tried: List[str] = [] # CHANGED
+        attempt_details: List[Dict[str, Any]] = [] # CHANGED
         start_ts = time.perf_counter()
 
         if client is not None:
@@ -466,6 +470,8 @@ class CropRouter:
                 fallback_count = int(telemetry.get("fallback_count", 0)) # CHANGED
                 token_usage = telemetry.get("token_usage") # CHANGED
                 primary_model_used = telemetry.get("primary_model") or primary_model_used # CHANGED
+                models_tried = list(telemetry.get("models_tried") or [active_model]) # CHANGED
+                attempt_details = list(telemetry.get("attempt_details") or []) # CHANGED
             except Exception as exc:  # noqa: BLE001
                 error = f"{type(exc).__name__}: {exc}"
                 err_telemetry = getattr(exc, "_cis_telemetry", None) or {} # CHANGED
@@ -473,6 +479,8 @@ class CropRouter:
                 retry_count = int(err_telemetry.get("retry_count", max(0, api_attempt_count - 1))) # CHANGED
                 fallback_count = int(err_telemetry.get("fallback_count", max(0, api_attempt_count - 1))) + 1 # CHANGED
                 primary_model_used = err_telemetry.get("primary_model") or primary_model_used # CHANGED
+                models_tried = list(err_telemetry.get("models_tried") or []) # CHANGED
+                attempt_details = list(err_telemetry.get("attempt_details") or []) # CHANGED
                 logger.exception(
                     "Gemini API call failed across fallback chain in CropRouter (primary=%s, mode=%s): %s",
                     self.model_name,
@@ -510,6 +518,8 @@ class CropRouter:
                 token_usage=token_usage, # CHANGED
                 rag_retrieval_count=len(kb_matches), # CHANGED
                 primary_model=primary_model_used, # CHANGED
+                models_tried=models_tried, # CHANGED
+                attempt_details=attempt_details, # CHANGED
                 metadata={
                     "mode": mode,
                     "kb_matches": len(kb_matches),

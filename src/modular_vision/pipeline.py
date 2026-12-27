@@ -362,6 +362,8 @@ class ModularVisionPipeline:
                     fallback_count=0, # CHANGED
                     rag_retrieval_count=rag_retrieval_count, # CHANGED
                     primary_model=self.model_name, # CHANGED
+                    models_tried=[], # CHANGED
+                    attempt_details=[], # CHANGED
                     metadata={
                         "mode": "multimodal_diagnosis",
                         "response_chars": len(fallback_text),
@@ -410,6 +412,8 @@ class ModularVisionPipeline:
                     fallback_count=1, # CHANGED
                     rag_retrieval_count=rag_retrieval_count, # CHANGED
                     primary_model=self.model_name, # CHANGED
+                    models_tried=[], # CHANGED
+                    attempt_details=[], # CHANGED
                     metadata={
                         "mode": "multimodal_diagnosis",
                         "image": encoded.metadata(),
@@ -469,6 +473,8 @@ class ModularVisionPipeline:
                     token_usage=telemetry.get("token_usage"), # CHANGED
                     rag_retrieval_count=rag_retrieval_count, # CHANGED
                     primary_model=telemetry.get("primary_model") or self.model_name, # CHANGED
+                    models_tried=telemetry.get("models_tried") or [active_model], # CHANGED
+                    attempt_details=telemetry.get("attempt_details") or [], # CHANGED
                     metadata={
                         "mode": "multimodal_diagnosis",
                         "image": encoded.metadata(),
@@ -509,6 +515,8 @@ class ModularVisionPipeline:
                     fallback_count=failed_fallbacks, # CHANGED
                     rag_retrieval_count=rag_retrieval_count, # CHANGED
                     primary_model=err_telemetry.get("primary_model") or self.model_name, # CHANGED
+                    models_tried=err_telemetry.get("models_tried") or [], # CHANGED
+                    attempt_details=err_telemetry.get("attempt_details") or [], # CHANGED
                     metadata={
                         "mode": "multimodal_diagnosis",
                         "image": encoded.metadata(),

@@ -393,3 +393,183 @@ def test_admin_auth_fail_closed_and_dashboard_structure(monkeypatch: pytest.Monk
     assert "Separate from native **MLflow**" in source
     for forbidden in ("np.random", "random.randint", "dummy", "simulated data", "dagshub"):
         assert forbidden not in source.lower()
+
+
+def test_four_model_fallback_order_and_per_attempt_telemetry(monkeypatch: pytest.MonkeyPatch): # CHANGED
+    """Preserve exact 4-model chain and persist every attempted model, outcome, and error code.""" # CHANGED
+    from src.config import GEMINI_MODEL_CHAIN # CHANGED
+
+    assert GEMINI_MODEL_CHAIN == [ # CHANGED
+        "gemini-3.5-flash-lite", # CHANGED
+        "gemini-3.1-flash-lite", # CHANGED
+        "gemini-3.6-flash", # CHANGED
+        "gemini-3.8-flash", # CHANGED
+    ] # CHANGED
+
+    recorded: list[dict] = [] # CHANGED
+    monkeypatch.setenv("ENABLE_LIVE_MONITORING", "true") # CHANGED
+    monkeypatch.setattr(supa_mod, "insert_telemetry_record", lambda rec: (recorded.append(dict(rec)), (True, None))[1]) # CHANGED
+
+    fake_secret = "AI" + "zaSyPrivateKeyShouldNotLeak123456" # CHANGED
+    err_503 = genai_errors.ServerError( # CHANGED
+        503, {"error": {"code": 503, "message": f"Overloaded key={fake_secret}", "status": "UNAVAILABLE"}} # CHANGED
+    ) # CHANGED
+    err_429 = genai_errors.ClientError( # CHANGED
+        429, {"error": {"code": 429, "message": "Rate limit exceeded", "status": "RESOURCE_EXHAUSTED"}} # CHANGED
+    ) # CHANGED
+    err_404 = genai_errors.ClientError( # CHANGED
+        404, {"error": {"code": 404, "message": "Model not found", "status": "NOT_FOUND"}} # CHANGED
+    ) # CHANGED
+    ok_resp = SimpleNamespace( # CHANGED
+        text=( # CHANGED
+            "1. **Diagnosis:** FGVC8 (Apple) — Apple Scab\n" # CHANGED
+            "2. **Reason:** Venturia inaequalis.\n" # CHANGED
+            "3. **Chemical Solution:** Captan 50% WP.\n" # CHANGED
+            "4. **Organic Solution:** Wettable sulfur.\n" # CHANGED
+            "5. **What to do next:** Rake fallen leaves." # CHANGED
+        ) # CHANGED
+    ) # CHANGED
+
+    mock_client = MagicMock() # CHANGED
+    mock_client.models.generate_content.side_effect = [ # CHANGED
+        err_503, err_429, err_404, ok_resp,          # succeeds on 4th model # CHANGED
+        err_503, err_429, err_404, err_503,          # exhausts all 4 models # CHANGED
+    ] # CHANGED
+    router = CropRouter(client=mock_client, model_name="gemini-3.5-flash-lite", backoff_seconds=0.0) # CHANGED
+
+    res_ok = router.route(query="Diagnose apple scab spots") # CHANGED
+    assert res_ok["used_live_api"] is True # CHANGED
+    assert res_ok["model"] == "gemini-3.8-flash" # CHANGED
+
+    res_fail = router.route(query="Diagnose corn leaf lesions", image=_sample_image()) # CHANGED
+    assert res_fail["used_live_api"] is False # CHANGED
+
+    assert len(recorded) == 2 # CHANGED
+    row_ok, row_fail = recorded # CHANGED
+
+    assert row_ok["models_tried"] == GEMINI_MODEL_CHAIN # CHANGED
+    assert row_ok["attempt_details"] == [ # CHANGED
+        {"attempt": 1, "model": "gemini-3.5-flash-lite", "outcome": "fallback", "error_code": "503"}, # CHANGED
+        {"attempt": 2, "model": "gemini-3.1-flash-lite", "outcome": "fallback", "error_code": "429"}, # CHANGED
+        {"attempt": 3, "model": "gemini-3.6-flash", "outcome": "fallback", "error_code": "404"}, # CHANGED
+        {"attempt": 4, "model": "gemini-3.8-flash", "outcome": "success", "error_code": None}, # CHANGED
+    ] # CHANGED
+    assert row_ok["api_attempt_count"] == 4 # CHANGED
+    assert row_ok["retry_count"] == 3 # CHANGED
+    assert row_ok["fallback_count"] == 3 # CHANGED
+    assert row_ok["status"] == "success" # CHANGED
+
+    assert row_fail["models_tried"] == GEMINI_MODEL_CHAIN # CHANGED
+    assert row_fail["attempt_details"] == [ # CHANGED
+        {"attempt": 1, "model": "gemini-3.5-flash-lite", "outcome": "fallback", "error_code": "503"}, # CHANGED
+        {"attempt": 2, "model": "gemini-3.1-flash-lite", "outcome": "fallback", "error_code": "429"}, # CHANGED
+        {"attempt": 3, "model": "gemini-3.6-flash", "outcome": "fallback", "error_code": "404"}, # CHANGED
+        {"attempt": 4, "model": "gemini-3.8-flash", "outcome": "error", "error_code": "503"}, # CHANGED
+    ] # CHANGED
+    assert row_fail["api_attempt_count"] == 4 # CHANGED
+    assert row_fail["retry_count"] == 3 # CHANGED
+    assert row_fail["fallback_count"] == 4 # CHANGED
+    assert row_fail["status"] == "error" # CHANGED
+
+    payload = supa_mod.build_supabase_payload(row_ok) # CHANGED
+    assert payload["models_tried"] == GEMINI_MODEL_CHAIN # CHANGED
+    assert payload["attempt_details"] == row_ok["attempt_details"] # CHANGED
+    serialized = json.dumps(payload) # CHANGED
+    assert fake_secret not in serialized # CHANGED
+    assert "Diagnose apple scab spots" not in serialized # CHANGED
+
+
+def test_supabase_payload_sanitizes_attempt_details_and_blocks_leaks(): # CHANGED
+    """Per-attempt sanitizer must strip unexpected keys, prompts, and secrets.""" # CHANGED
+    payload = supa_mod.build_supabase_payload( # CHANGED
+        { # CHANGED
+            "model_version": "gemini-3.8-flash", # CHANGED
+            "input_type": "RAG", # CHANGED
+            "latency_ms": 120.0, # CHANGED
+            "status": "success", # CHANGED
+            "models_tried": ["gemini-3.5-flash-lite", "gemini-3.8-flash"], # CHANGED
+            "attempt_details": [ # CHANGED
+                { # CHANGED
+                    "attempt": 1, # CHANGED
+                    "model": "gemini-3.5-flash-lite", # CHANGED
+                    "outcome": "fallback", # CHANGED
+                    "error_code": "503", # CHANGED
+                    "raw_prompt": "PRIVATE_FARMER_INPUT", # CHANGED
+                    "error_message": "SECRET_KEY_VALUE", # CHANGED
+                }, # CHANGED
+                { # CHANGED
+                    "attempt": 2, # CHANGED
+                    "model": "gemini-3.8-flash", # CHANGED
+                    "outcome": "unexpected_outcome", # CHANGED
+                    "error_code": "429;DROP TABLE", # CHANGED
+                }, # CHANGED
+            ], # CHANGED
+        } # CHANGED
+    ) # CHANGED
+    assert payload["attempt_details"] == [ # CHANGED
+        {"attempt": 1, "model": "gemini-3.5-flash-lite", "outcome": "fallback", "error_code": "503"}, # CHANGED
+        {"attempt": 2, "model": "gemini-3.8-flash", "outcome": "error", "error_code": "429DROPTABLE"}, # CHANGED
+    ] # CHANGED
+    serialized = json.dumps(payload) # CHANGED
+    assert "PRIVATE_FARMER_INPUT" not in serialized # CHANGED
+    assert "SECRET_KEY_VALUE" not in serialized # CHANGED
+
+
+def test_repeated_sample_clicks_without_refresh(monkeypatch: pytest.MonkeyPatch): # CHANGED
+    """Apple Scab and all other samples must remain clickable repeatedly across turns.""" # CHANGED
+    from streamlit.testing.v1 import AppTest # CHANGED
+
+    monkeypatch.setenv("ENABLE_LIVE_MONITORING", "false") # CHANGED
+    monkeypatch.setenv("GEMINI_API_KEY", "") # CHANGED
+    monkeypatch.setenv("GOOGLE_API_KEY", "") # CHANGED
+
+    app_file = str(ROOT_DIR / "interface" / "app.py") # CHANGED
+    at = AppTest.from_file(app_file, default_timeout=15).run() # CHANGED
+    assert not at.exception # CHANGED
+
+    click_sequence = [ # CHANGED
+        "sample_btn_apple_scab", # CHANGED
+        "sample_btn_corn_gls", # CHANGED
+        "sample_btn_apple_scab", # CHANGED
+        "sample_btn_apple_scab", # CHANGED
+        "sample_btn_soil_npk", # CHANGED
+    ] # CHANGED
+    for expected_turns, btn_key in enumerate(click_sequence, start=1): # CHANGED
+        at.button(key=btn_key).click().run() # CHANGED
+        assert not at.exception, f"Exception after clicking {btn_key}: {at.exception}" # CHANGED
+        messages = at.session_state["messages"] # CHANGED
+        assert len(messages) == expected_turns * 2, f"Turn {expected_turns} missing after clicking {btn_key}" # CHANGED
+        assert at.session_state["pending_prompt"] is None # CHANGED
+        for k in ("sample_btn_corn_gls", "sample_btn_apple_scab", "sample_btn_soil_npk"): # CHANGED
+            assert at.button(key=k) is not None # CHANGED
+
+
+def test_responsive_layout_contrast_menu_and_chip_alignment_css(): # CHANGED
+    """Verify UI CSS enforces contrast, visible menu icon, aligned chips, and safe chat padding.""" # CHANGED
+    app_source = (ROOT_DIR / "interface" / "app.py").read_text(encoding="utf-8") # CHANGED
+    for token in ( # CHANGED
+        "color-scheme: light", # CHANGED
+        "env(safe-area-inset-bottom", # CHANGED
+        "scroll-padding-bottom", # CHANGED
+        "cis-bottom-spacer", # CHANGED
+        "padding: 4.5rem", # CHANGED
+        "padding: 4.25rem", # CHANGED
+        "min-width: 2.75rem", # CHANGED
+        "div[data-testid=\"stPopover\"] > button svg", # CHANGED
+        "[data-testid=\"stElementContainer\"]:has(.cis-chips-anchor)", # CHANGED
+        "display: none !important", # CHANGED
+        "align-items: stretch !important", # CHANGED
+        "min-height: 2.9rem !important", # CHANGED
+        "[data-testid=\"stExpander\"]", # CHANGED
+        "[data-testid=\"stCode\"]", # CHANGED
+        "SAMPLE_PROMPTS", # CHANGED
+        "_queue_sample_prompt", # CHANGED
+        "_consume_pending_prompt", # CHANGED
+        "_reset_chat_state", # CHANGED
+        "sample_btn_corn_gls", # CHANGED
+        "sample_btn_apple_scab", # CHANGED
+        "sample_btn_soil_npk", # CHANGED
+        "@media (max-width: 1024px)", # CHANGED
+        "@media (max-width: 768px)", # CHANGED
+    ): # CHANGED
+        assert token in app_source, f"Missing UI fix token: {token}" # CHANGED

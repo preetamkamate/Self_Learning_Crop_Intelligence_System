@@ -57,6 +57,8 @@ SUPABASE_ALLOWED_COLUMNS: Tuple[str, ...] = (
     "completion_tokens",
     "total_tokens",
     "rag_retrieval_count",
+    "models_tried", # CHANGED
+    "attempt_details", # CHANGED
     "mlflow_run_id",
     "environment",
 )
@@ -292,6 +294,48 @@ def extract_token_usage(api_response: Any) -> Dict[str, Optional[int]]:
     }
 
 
+def _sanitize_models_tried(models: Any) -> List[str]: # CHANGED
+    """Return an ordered allowlisted list of sanitized model names.""" # CHANGED
+    if not isinstance(models, Sequence) or isinstance(models, (str, bytes)): # CHANGED
+        return [] # CHANGED
+    cleaned: List[str] = [] # CHANGED
+    for item in models[:16]: # CHANGED
+        name = re.sub(r"[^A-Za-z0-9._\-:/]", "", str(item).strip())[:120] # CHANGED
+        if name: # CHANGED
+            cleaned.append(name) # CHANGED
+    return cleaned # CHANGED
+
+
+def _sanitize_attempt_details(attempts: Any) -> List[Dict[str, Any]]: # CHANGED
+    """Allow only ordered attempt index, model name, outcome, and sanitized error code.""" # CHANGED
+    if not isinstance(attempts, Sequence) or isinstance(attempts, (str, bytes)): # CHANGED
+        return [] # CHANGED
+    allowed_outcomes = {"success", "fallback", "error"} # CHANGED
+    cleaned: List[Dict[str, Any]] = [] # CHANGED
+    for idx, item in enumerate(attempts[:16], start=1): # CHANGED
+        if not isinstance(item, Mapping): # CHANGED
+            continue # CHANGED
+        model = re.sub(r"[^A-Za-z0-9._\-:/]", "", str(item.get("model") or "").strip())[:120] # CHANGED
+        outcome = str(item.get("outcome") or "error").strip().lower() # CHANGED
+        if outcome not in allowed_outcomes: # CHANGED
+            outcome = "error" # CHANGED
+        raw_code = item.get("error_code") # CHANGED
+        error_code = ( # CHANGED
+            re.sub(r"[^A-Za-z0-9_]", "", str(raw_code).strip())[:40] or None # CHANGED
+            if raw_code is not None # CHANGED
+            else None # CHANGED
+        ) # CHANGED
+        cleaned.append( # CHANGED
+            { # CHANGED
+                "attempt": _safe_non_negative_int(item.get("attempt")) or idx, # CHANGED
+                "model": model or "unknown", # CHANGED
+                "outcome": outcome, # CHANGED
+                "error_code": error_code, # CHANGED
+            } # CHANGED
+        ) # CHANGED
+    return cleaned # CHANGED
+
+
 def build_supabase_payload(record: Mapping[str, Any]) -> Dict[str, Any]:
     """
     Construct a strict allowlisted Supabase row dictionary from an inference record.
@@ -362,6 +406,8 @@ def build_supabase_payload(record: Mapping[str, Any]) -> Dict[str, Any]:
             record.get("total_tokens") if "total_tokens" in record else token_usage.get("total_tokens")
         ),
         "rag_retrieval_count": rag_count,
+        "models_tried": _sanitize_models_tried(record.get("models_tried")), # CHANGED
+        "attempt_details": _sanitize_attempt_details(record.get("attempt_details")), # CHANGED
         "mlflow_run_id": str(record["run_id"])[:64] if record.get("run_id") else None,
         "environment": str(record.get("environment") or resolve_monitoring_environment())[:40],
     }
