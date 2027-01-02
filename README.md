@@ -4,6 +4,7 @@
 
 **A cloud-native, multimodal agricultural decision-support platform uniting Computer Vision, Retrieval-Augmented Generation (RAG), contextual reasoning, resilient API orchestration, and production-grade MLOps engineering.**
 
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-Open%20App-10B981?style=for-the-badge&logo=streamlit&logoColor=white)](https://preetamtraking123.streamlit.app)
 [![Python](https://img.shields.io/badge/Python-3.10%20%7C%203.11-3776AB?style=for-the-badge&logo=python&logoColor=white)](requirements.txt)
 [![Streamlit](https://img.shields.io/badge/Streamlit-1.42%2B-FF4B4B?style=for-the-badge&logo=streamlit&logoColor=white)](interface/app.py)
 [![scikit-learn](https://img.shields.io/badge/scikit--learn-1.3%2B-F7931E?style=for-the-badge&logo=scikitlearn&logoColor=white)](mlops/tabular_crop.py)
@@ -18,9 +19,17 @@
 </div>
 
 <p align="center">
-  <img src="interface/assets/farm_landscape.jpg" alt="Interactive farm landscape hero visual asset used in the Crop Intelligence System interface" width="100%" />
-  <br />
-  <sub><em>Interactive farm landscape hero asset powering the animated multi-layer parallax backdrop in the web interface. (No live application screenshots are currently committed to this repository.)</em></sub>
+  <img src="docs/assets/social_preview.png" alt="Self-Learning Crop Intelligence System overview banner" width="100%" />
+</p>
+
+<p align="center">
+  <a href="https://preetamtraking123.streamlit.app"><strong>Launch Live Application</strong></a>
+  &nbsp;·&nbsp;
+  <a href="#application-screenshots">View Screenshots</a>
+  &nbsp;·&nbsp;
+  <a href="#system-architecture">Architecture</a>
+  &nbsp;·&nbsp;
+  <a href="#installation-and-environment-setup">Quick Start</a>
 </p>
 
 ---
@@ -28,6 +37,7 @@
 ## Table of Contents
 
 - [Project Overview](#project-overview)
+- [Application Screenshots](#application-screenshots)
 - [Problem Statement](#problem-statement)
 - [Project Objectives](#project-objectives)
 - [Key Features](#key-features)
@@ -72,7 +82,31 @@ The **Self-Learning Crop Intelligence System** is an end-to-end, multimodal agri
 | :--- | :--- | :--- | :---: |
 | **`main`** | Default / Stable | Zero-checkpoint multimodal vision pipeline, 5-point diagnostic formatter, 5-taxonomy lexical RAG & soil NPK/pH rules, 4-tier fallback router, responsive Streamlit UI with parallax hero stage, standalone `TabularCropRecommender`, `mlops/resilience.py`, local MLflow & JSONL tracking, Docker, Dev Container, and CI | `26` |
 | [`feature/live-mlops-monitoring`](https://github.com/preetamkamate/Self_Learning_Crop_Intelligence_System/tree/feature/live-mlops-monitoring) | Feature Branch *(not merged into `main`)* | Everything in `main`, plus opt-in Supabase PostgreSQL live telemetry (`mlops/supabase_telemetry.py`, `mlops/supabase_schema.sql`), password-gated Admin Monitoring Dashboard (`interface/pages/1_MLOps_Monitoring.py`), read-only MLflow snapshot (`mlops/mlflow_training_history.json`), `.streamlit/secrets.toml.example`, per-attempt fallback telemetry (`models_tried`, `attempt_details`), header navigation button, and dark/light NPK contrast updates | `42` (`+16`) |
-| **Roadmap** | Planned *(not yet built)* | UI wiring for tabular ML & weather telemetry, dense vector RAG, full UI localization & voice/ASR, real-world field datasets, closed-loop feedback/drift detection/auto-retraining, verified live screenshots/URL | — |
+| **Roadmap** | Planned *(not yet built)* | UI wiring for tabular ML & weather telemetry, dense vector RAG, full UI localization & voice/ASR, real-world field datasets, closed-loop feedback/drift detection/auto-retraining, distributed caching/alerting | — |
+
+---
+
+## Application Screenshots
+
+> Captured directly from the running `Self-Learning Crop Intelligence System` application (`feature/live-mlops-monitoring` UI) with **zero live credentials, zero simulated telemetry rows, and no personal data**. Live cloud access is available at [preetamtraking123.streamlit.app](https://preetamtraking123.streamlit.app) *(free-tier hosting may briefly enter sleep mode after inactivity)*.
+
+### Farmer Advisory Interface & 5-Point Crop Diagnosis
+
+| Home Interface (Header, NPK Badges & Animated Hero) | Conversational 5-Point Diagnosis (Grounded KB Fallback) |
+| :---: | :---: |
+| ![Home interface showing Crop Intelligence System header, NPK badges, MLOps Monitoring button, animated farm hero, and bottom chat bar](docs/screenshots/home_interface.png) | ![Conversational crop diagnosis showing strict 5-point format, PlantVillage Corn source attribution, and expandable fallback details](docs/screenshots/crop_analysis_chat.png) |
+
+### Soil Telemetry Controls & Admin MLOps Monitoring *(`feature/live-mlops-monitoring`)*
+
+| Soil NPK / pH Configuration Popover | Fail-Closed Admin Monitoring Login Gate |
+| :---: | :---: |
+| ![Soil and NPK configuration popover displaying Nitrogen, Phosphorus, Potassium inputs, pH slider, and status badges](docs/screenshots/soil_npk_popover.png) | ![Restricted MLOps Live Monitoring Dashboard authentication screen](docs/screenshots/mlops_monitoring_auth.png) |
+
+<p align="center">
+  <img src="docs/screenshots/mlops_monitoring_dashboard.png" alt="Live MLOps Monitoring Dashboard displaying sidebar filters, honest unconfigured telemetry state, and verified read-only MLflow training history snapshot" width="100%" />
+  <br />
+  <sub><em>Unlocked MLOps Monitoring Dashboard showing telemetry filters, honest unconfigured remote-database state (zero fabricated rows), and the verified read-only local MLflow training snapshot (2 runs, 0.9667 synthetic hold-out Accuracy/F1).</em></sub>
+</p>
 
 ---
 
@@ -531,6 +565,15 @@ crop_intelligence_system/
 │       └── ci.yml                         # GitHub Actions CI: secret scan & offline pytest
 ├── .streamlit/
 │   └── secrets.toml.example               # [feature branch] Cloud secrets template (never commit secrets.toml)
+├── docs/
+│   ├── assets/
+│   │   └── social_preview.png             # 1280x640 repository social preview banner
+│   └── screenshots/
+│       ├── crop_analysis_chat.png         # 5-point conversational crop diagnosis view
+│       ├── home_interface.png             # Header, NPK badges, animated hero & chat input
+│       ├── mlops_monitoring_auth.png      # Fail-closed admin authentication gate
+│       ├── mlops_monitoring_dashboard.png # Unlocked dashboard with MLflow snapshot
+│       └── soil_npk_popover.png           # Soil NPK/pH configuration popover
 ├── interface/
 │   ├── app.py                             # Farmer-facing responsive Streamlit UI
 │   ├── motion_layer.py                    # Encapsulated parallax backdrop & hero animations
@@ -752,8 +795,8 @@ All items below are **planned enhancements** not yet implemented in the current 
 - [ ] **Full Multilingual Localization & Voice Interface:** Add explicit UI language selection, localized advisory rendering, regional-language KB keyword indexing, and speech-to-text / text-to-speech support for low-literacy field accessibility.
 - [ ] **Real-World Field Dataset Integration:** Replace the deterministic synthetic crop-profile generator with validated soil-health and meteorological field datasets and publish benchmark evaluations.
 - [ ] **Closed-Loop Feedback & Self-Learning Pipeline:** Implement consented agronomist/farmer verification labels, data-drift monitoring, automated retraining workflows, and shadow model evaluation before promotion.
-- [ ] **Live Visual Screenshots & Hosted Demo Link:** Capture verified desktop and mobile screenshots of the running interface and document a live deployment URL once stabilized.
 - [ ] **Distributed Rate Limiting & Caching:** Add shared response caching for identical KB/soil advisories and external telemetry alerting (e.g., latency spikes or elevated fallback rates).
+- [ ] **Live Supabase Telemetry Screenshots:** Add production monitoring chart captures once a live database instance is populated with operational traffic.
 
 ---
 
