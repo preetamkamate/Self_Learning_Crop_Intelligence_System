@@ -13,6 +13,7 @@ import re
 from pathlib import Path
 import time
 from typing import Any, Dict, List, Optional, Sequence, Union
+import uuid # CHANGED
 
 from google import genai
 from google.genai import types
@@ -289,6 +290,7 @@ class CropRouter:
         """
         Route a farmer query (with optional image, soil NPK/pH config, and history) to Gemini.
         """
+        request_id = str(uuid.uuid4()) # CHANGED
         clean_query = (query or "").strip()
         normalized_history = normalize_conversation_history(history, max_turns=6)
         recent_user_context = " ".join(
@@ -314,6 +316,8 @@ class CropRouter:
                 soil_assessment=soil_assessment,
                 fallback_entry=kb_matches[0] if kb_matches else None,
                 history=normalized_history,
+                request_id=request_id, # CHANGED
+                rag_retrieval_count=len(kb_matches), # CHANGED
             )
             response_text = vision_out["response"]
             return {
@@ -327,6 +331,7 @@ class CropRouter:
                 "used_live_api": vision_out["used_live_api"],
                 "is_five_point": FivePointResponseFormatter.validate_five_point_format(response_text),
                 "error": vision_out.get("error"),
+                "request_id": request_id, # CHANGED
             }
 
         # 2. Casual Greeting / App Help Path -> clean welcome + MLflow chat tracking
@@ -341,6 +346,13 @@ class CropRouter:
                     retry_count=0,
                     status="success",
                     error=None,
+                    request_id=request_id, # CHANGED
+                    api_attempt_count=0, # CHANGED
+                    fallback_count=0, # CHANGED
+                    rag_retrieval_count=0, # CHANGED
+                    primary_model=self.model_name, # CHANGED
+                    models_tried=[], # CHANGED
+                    attempt_details=[], # CHANGED
                     metadata={
                         "mode": "greeting",
                         "kb_matches": 0,
@@ -360,6 +372,7 @@ class CropRouter:
                 "used_live_api": False,
                 "is_five_point": False,
                 "error": None,
+                "request_id": request_id, # CHANGED
             }
 
         # 3. Text-Only Diagnosis, Agronomic Advisory, or General Conversational Query
@@ -416,6 +429,12 @@ class CropRouter:
             model_chain=self.model_chain,
         )
         retry_count = 0
+        api_attempt_count = 0 # CHANGED
+        fallback_count = 0 # CHANGED
+        token_usage: Optional[Dict[str, Optional[int]]] = None # CHANGED
+        primary_model_used = candidates[0] if candidates else self.model_name # CHANGED
+        models_tried: List[str] = [] # CHANGED
+        attempt_details: List[Dict[str, Any]] = [] # CHANGED
         start_ts = time.perf_counter()
 
         if client is not None:
@@ -424,7 +443,7 @@ class CropRouter:
                     current_prompt=prompt,
                     history=normalized_history,
                 )
-                api_response, active_model = generate_content_with_fallback(
+                api_response, active_model, telemetry = generate_content_with_fallback( # CHANGED
                     client=client,
                     contents=contents,
                     config=types.GenerateContentConfig(
@@ -434,6 +453,7 @@ class CropRouter:
                     primary_model=self.model_name,
                     model_chain=self.model_chain,
                     backoff_seconds=self.backoff_seconds,
+                    return_telemetry=True, # CHANGED
                 )
                 raw_text = strip_emojis(getattr(api_response, "text", None) or "")
                 response_text = (
@@ -445,10 +465,22 @@ class CropRouter:
                     else raw_text
                 )
                 used_live_api = True
-                retry_count = candidates.index(active_model) if active_model in candidates else 0
+                api_attempt_count = int(telemetry.get("api_attempt_count", 1)) # CHANGED
+                retry_count = int(telemetry.get("retry_count", 0)) # CHANGED
+                fallback_count = int(telemetry.get("fallback_count", 0)) # CHANGED
+                token_usage = telemetry.get("token_usage") # CHANGED
+                primary_model_used = telemetry.get("primary_model") or primary_model_used # CHANGED
+                models_tried = list(telemetry.get("models_tried") or [active_model]) # CHANGED
+                attempt_details = list(telemetry.get("attempt_details") or []) # CHANGED
             except Exception as exc:  # noqa: BLE001
                 error = f"{type(exc).__name__}: {exc}"
-                retry_count = max(0, len(candidates) - 1)
+                err_telemetry = getattr(exc, "_cis_telemetry", None) or {} # CHANGED
+                api_attempt_count = int(err_telemetry.get("api_attempt_count", max(1, len(candidates)))) # CHANGED
+                retry_count = int(err_telemetry.get("retry_count", max(0, api_attempt_count - 1))) # CHANGED
+                fallback_count = int(err_telemetry.get("fallback_count", max(0, api_attempt_count - 1))) + 1 # CHANGED
+                primary_model_used = err_telemetry.get("primary_model") or primary_model_used # CHANGED
+                models_tried = list(err_telemetry.get("models_tried") or []) # CHANGED
+                attempt_details = list(err_telemetry.get("attempt_details") or []) # CHANGED
                 logger.exception(
                     "Gemini API call failed across fallback chain in CropRouter (primary=%s, mode=%s): %s",
                     self.model_name,
@@ -466,6 +498,7 @@ class CropRouter:
             )
             if error is None and client is None:
                 error = "GEMINI_API_KEY not configured"
+                fallback_count = 1 # CHANGED
 
         event_input_type = "RAG" if is_agronomic else "chat"
         kb_datasets = ", ".join(
@@ -479,6 +512,14 @@ class CropRouter:
                 retry_count=retry_count,
                 status="success" if used_live_api else ("error" if error != "GEMINI_API_KEY not configured" else "fallback"),
                 error=error,
+                request_id=request_id, # CHANGED
+                api_attempt_count=api_attempt_count, # CHANGED
+                fallback_count=fallback_count, # CHANGED
+                token_usage=token_usage, # CHANGED
+                rag_retrieval_count=len(kb_matches), # CHANGED
+                primary_model=primary_model_used, # CHANGED
+                models_tried=models_tried, # CHANGED
+                attempt_details=attempt_details, # CHANGED
                 metadata={
                     "mode": mode,
                     "kb_matches": len(kb_matches),
@@ -504,4 +545,5 @@ class CropRouter:
                 else False
             ),
             "error": error,
+            "request_id": request_id, # CHANGED
         }

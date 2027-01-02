@@ -22,7 +22,8 @@ import os
 from pathlib import Path
 import pickle
 import tempfile
-from typing import Any, Dict, List, Mapping, Optional
+from typing import Any, Dict, List, Mapping, Optional, Sequence # CHANGED
+import uuid # CHANGED
 
 logger = logging.getLogger(__name__)
 
@@ -198,24 +199,53 @@ def log_inference_event(
     mlruns_dir: Optional[Path] = None,
     tracking_uri: Optional[str] = None,
     experiment_name: str = DEFAULT_INFERENCE_EXPERIMENT_NAME,
+    request_id: Optional[str] = None, # CHANGED
+    api_attempt_count: Optional[int] = None, # CHANGED
+    fallback_count: Optional[int] = None, # CHANGED
+    token_usage: Optional[Mapping[str, Optional[int]]] = None, # CHANGED
+    rag_retrieval_count: Optional[int] = None, # CHANGED
+    primary_model: Optional[str] = None, # CHANGED
+    models_tried: Optional[Sequence[str]] = None, # CHANGED
+    attempt_details: Optional[Sequence[Mapping[str, Any]]] = None, # CHANGED
+    log_to_supabase: Optional[bool] = None, # CHANGED
 ) -> Dict[str, Any]:
     """
-    Record an API or model inference event to `logs/inference_log.jsonl` and MLflow.
+    Record an API or model inference event to `logs/inference_log.jsonl`, MLflow, # CHANGED
+    and (when `ENABLE_LIVE_MONITORING=true`) Supabase persistent telemetry. # CHANGED
 
     Wrapped in fail-safe `try...except` blocks so read-only filesystems or
     tracking issues never disrupt user-facing inference responses.
     """
     canonical_input_type = _normalize_input_type(input_type)
     meta_dict = dict(metadata) if metadata else {}
+    resolved_request_id = str(request_id).strip() if request_id else str(uuid.uuid4()) # CHANGED
+    resolved_api_attempts = max(0, int(api_attempt_count)) if api_attempt_count is not None else 0 # CHANGED
+    resolved_fallback_count = max(0, int(fallback_count)) if fallback_count is not None else 0 # CHANGED
+    resolved_rag_count = ( # CHANGED
+        max(0, int(rag_retrieval_count)) # CHANGED
+        if rag_retrieval_count is not None # CHANGED
+        else max(0, int(meta_dict.get("kb_matches") or 0)) # CHANGED
+    ) # CHANGED
+    resolved_tokens = dict(token_usage) if isinstance(token_usage, Mapping) else {} # CHANGED
+    resolved_models_tried = [str(m) for m in models_tried] if models_tried else [] # CHANGED
+    resolved_attempt_details = [dict(a) for a in attempt_details if isinstance(a, Mapping)] if attempt_details else [] # CHANGED
     record: Dict[str, Any] = {
+        "request_id": resolved_request_id, # CHANGED
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "run_id": None,
         "model_version": str(model_version or "unknown"),
+        "primary_model": str(primary_model) if primary_model else None, # CHANGED
+        "models_tried": resolved_models_tried, # CHANGED
+        "attempt_details": resolved_attempt_details, # CHANGED
         "input_type": canonical_input_type,
+        "api_attempt_count": resolved_api_attempts, # CHANGED
         "latency_ms": round(max(0.0, float(latency_ms)), 3),
         "retry_count": max(0, int(retry_count)),
+        "fallback_count": resolved_fallback_count, # CHANGED
         "status": str(status or "unknown"),
         "error": str(error) if error else None,
+        "token_usage": resolved_tokens, # CHANGED
+        "rag_retrieval_count": resolved_rag_count, # CHANGED
         "metadata": meta_dict,
     }
 
@@ -241,14 +271,21 @@ def log_inference_event(
                     params_payload["mode"] = _truncate_param(meta_dict["mode"])
                 if meta_dict.get("kb_datasets"):
                     params_payload["kb_datasets"] = _truncate_param(meta_dict["kb_datasets"])
+                if resolved_models_tried: # CHANGED
+                    params_payload["models_tried"] = _truncate_param(" -> ".join(resolved_models_tried)) # CHANGED
                 if record["error"]:
                     params_payload["error_summary"] = _truncate_param(record["error"])
 
                 metrics_payload: Dict[str, float] = {
                     "latency_ms": float(record["latency_ms"]),
                     "retry_count": float(record["retry_count"]),
+                    "api_attempt_count": float(record["api_attempt_count"]), # CHANGED
+                    "fallback_count": float(record["fallback_count"]), # CHANGED
+                    "rag_retrieval_count": float(record["rag_retrieval_count"]), # CHANGED
                     "success": 1.0 if record["status"] == "success" else 0.0,
                 }
+                if isinstance(resolved_tokens.get("total_tokens"), (int, float)): # CHANGED
+                    metrics_payload["total_tokens"] = float(resolved_tokens["total_tokens"]) # CHANGED
                 if isinstance(meta_dict.get("kb_matches"), (int, float)):
                     metrics_payload["kb_match_count"] = float(meta_dict["kb_matches"])
                 if isinstance(meta_dict.get("response_chars"), (int, float)):
@@ -271,6 +308,19 @@ def log_inference_event(
             fh.write(json.dumps(record, ensure_ascii=False) + "\n")
     except Exception as exc:  # noqa: BLE001 - fail-safe on read-only disk
         logger.warning("JSONL inference logging skipped (%s: %s)", type(exc).__name__, exc)
+
+    # 3. Persist sanitized operational telemetry to Supabase (feature-flag gated, fail-safe) # CHANGED
+    try: # CHANGED
+        from mlops.supabase_telemetry import ( # CHANGED
+            insert_telemetry_record, # CHANGED
+            is_live_monitoring_enabled, # CHANGED
+        ) # CHANGED
+
+        should_send = is_live_monitoring_enabled() if log_to_supabase is None else bool(log_to_supabase) # CHANGED
+        if should_send: # CHANGED
+            insert_telemetry_record(record) # CHANGED
+    except Exception as exc:  # noqa: BLE001 - never crash app on monitoring error # CHANGED
+        logger.warning("Supabase telemetry dispatch skipped (%s: %s)", type(exc).__name__, exc) # CHANGED
 
     return record
 

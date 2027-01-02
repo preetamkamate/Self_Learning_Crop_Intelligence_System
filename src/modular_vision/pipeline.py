@@ -17,6 +17,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
+import uuid # CHANGED
 
 from google import genai
 from google.genai import types
@@ -327,9 +328,12 @@ class ModularVisionPipeline:
         soil_assessment: Optional[Dict[str, Any]] = None,
         fallback_entry: Optional[Dict[str, Any]] = None,
         history: Optional[List[Dict[str, Any]]] = None,
+        request_id: Optional[str] = None, # CHANGED
+        rag_retrieval_count: int = 0, # CHANGED
     ) -> Dict[str, Any]:
         """Encode image, invoke Gemini with fallback chain, and enforce 5-point output."""
         start_ts = time.perf_counter()
+        resolved_request_id = str(request_id).strip() if request_id else str(uuid.uuid4()) # CHANGED
         try:
             encoded = self.encoder.encode(image_input)
         except Exception as exc:  # noqa: BLE001 - safely handle corrupt/non-image uploads
@@ -353,6 +357,13 @@ class ModularVisionPipeline:
                     retry_count=0,
                     status="error",
                     error=error_msg,
+                    request_id=resolved_request_id, # CHANGED
+                    api_attempt_count=0, # CHANGED
+                    fallback_count=0, # CHANGED
+                    rag_retrieval_count=rag_retrieval_count, # CHANGED
+                    primary_model=self.model_name, # CHANGED
+                    models_tried=[], # CHANGED
+                    attempt_details=[], # CHANGED
                     metadata={
                         "mode": "multimodal_diagnosis",
                         "response_chars": len(fallback_text),
@@ -366,6 +377,7 @@ class ModularVisionPipeline:
                 "used_live_api": False,
                 "model": self.model_name,
                 "error": error_msg,
+                "request_id": resolved_request_id, # CHANGED
             }
 
         soil_info = soil_assessment or {"n": 90, "p": 42, "k": 43, "ph": 6.5}
@@ -395,6 +407,13 @@ class ModularVisionPipeline:
                     retry_count=0,
                     status="fallback",
                     error="GEMINI_API_KEY not configured",
+                    request_id=resolved_request_id, # CHANGED
+                    api_attempt_count=0, # CHANGED
+                    fallback_count=1, # CHANGED
+                    rag_retrieval_count=rag_retrieval_count, # CHANGED
+                    primary_model=self.model_name, # CHANGED
+                    models_tried=[], # CHANGED
+                    attempt_details=[], # CHANGED
                     metadata={
                         "mode": "multimodal_diagnosis",
                         "image": encoded.metadata(),
@@ -409,6 +428,7 @@ class ModularVisionPipeline:
                 "used_live_api": False,
                 "model": self.model_name,
                 "error": "GEMINI_API_KEY not configured",
+                "request_id": resolved_request_id, # CHANGED
             }
 
         try:
@@ -422,7 +442,7 @@ class ModularVisionPipeline:
                 "5-point format with concrete dosages (g/L, mL/L, kg/ha or kg/acre) and active soil NPK/pH context. "
                 "Never start with greetings like 'Hello there!' and do not use Unicode emojis."
             )
-            api_response, active_model = generate_content_with_fallback(
+            api_response, active_model, telemetry = generate_content_with_fallback( # CHANGED
                 client=client,
                 contents=contents,
                 config=types.GenerateContentConfig(
@@ -432,13 +452,14 @@ class ModularVisionPipeline:
                 primary_model=self.model_name,
                 model_chain=self.model_chain,
                 backoff_seconds=self.backoff_seconds,
+                return_telemetry=True, # CHANGED
             )
             raw_text = strip_emojis(getattr(api_response, "text", None) or "")
             formatted = FivePointResponseFormatter.enforce_five_point_format(
                 raw_text,
                 fallback_context=fallback_entry,
             )
-            retry_count = candidates.index(active_model) if active_model in candidates else 0
+            retry_count = int(telemetry.get("retry_count", 0)) # CHANGED
             try:
                 log_inference_event(
                     model_version=active_model,
@@ -446,6 +467,14 @@ class ModularVisionPipeline:
                     latency_ms=(time.perf_counter() - start_ts) * 1000.0,
                     retry_count=retry_count,
                     status="success",
+                    request_id=resolved_request_id, # CHANGED
+                    api_attempt_count=int(telemetry.get("api_attempt_count", 1)), # CHANGED
+                    fallback_count=int(telemetry.get("fallback_count", 0)), # CHANGED
+                    token_usage=telemetry.get("token_usage"), # CHANGED
+                    rag_retrieval_count=rag_retrieval_count, # CHANGED
+                    primary_model=telemetry.get("primary_model") or self.model_name, # CHANGED
+                    models_tried=telemetry.get("models_tried") or [active_model], # CHANGED
+                    attempt_details=telemetry.get("attempt_details") or [], # CHANGED
                     metadata={
                         "mode": "multimodal_diagnosis",
                         "image": encoded.metadata(),
@@ -460,9 +489,14 @@ class ModularVisionPipeline:
                 "used_live_api": True,
                 "model": active_model,
                 "error": None,
+                "request_id": resolved_request_id, # CHANGED
             }
         except Exception as exc:  # noqa: BLE001 - graceful resilience on network/API failures
             error_msg = f"{type(exc).__name__}: {exc}"
+            err_telemetry = getattr(exc, "_cis_telemetry", None) or {} # CHANGED
+            failed_attempts = int(err_telemetry.get("api_attempt_count", max(1, len(candidates)))) # CHANGED
+            failed_retries = int(err_telemetry.get("retry_count", max(0, failed_attempts - 1))) # CHANGED
+            failed_fallbacks = int(err_telemetry.get("fallback_count", max(0, failed_attempts - 1))) + 1 # CHANGED
             logger.exception(
                 "Gemini Vision API call failed across fallback chain (primary=%s): %s",
                 self.model_name,
@@ -473,9 +507,16 @@ class ModularVisionPipeline:
                     model_version=self.model_name,
                     input_type="image",
                     latency_ms=(time.perf_counter() - start_ts) * 1000.0,
-                    retry_count=max(0, len(candidates) - 1),
+                    retry_count=failed_retries, # CHANGED
                     status="error",
                     error=error_msg,
+                    request_id=resolved_request_id, # CHANGED
+                    api_attempt_count=failed_attempts, # CHANGED
+                    fallback_count=failed_fallbacks, # CHANGED
+                    rag_retrieval_count=rag_retrieval_count, # CHANGED
+                    primary_model=err_telemetry.get("primary_model") or self.model_name, # CHANGED
+                    models_tried=err_telemetry.get("models_tried") or [], # CHANGED
+                    attempt_details=err_telemetry.get("attempt_details") or [], # CHANGED
                     metadata={
                         "mode": "multimodal_diagnosis",
                         "image": encoded.metadata(),
@@ -499,4 +540,5 @@ class ModularVisionPipeline:
                 "used_live_api": False,
                 "model": self.model_name,
                 "error": error_msg,
+                "request_id": resolved_request_id, # CHANGED
             }
