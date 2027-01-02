@@ -8,9 +8,9 @@
 [![Streamlit](https://img.shields.io/badge/Streamlit-1.42%2B-FF4B4B?style=for-the-badge&logo=streamlit&logoColor=white)](interface/app.py)
 [![scikit-learn](https://img.shields.io/badge/scikit--learn-1.3%2B-F7931E?style=for-the-badge&logo=scikitlearn&logoColor=white)](mlops/tabular_crop.py)
 [![MLflow](https://img.shields.io/badge/MLflow-Experiment%20Tracking-0194E2?style=for-the-badge&logo=mlflow&logoColor=white)](mlops/tracker.py)
-[![Supabase](https://img.shields.io/badge/PostgreSQL%20%2F%20RLS-Telemetry-3FCF8E?style=for-the-badge&logo=postgresql&logoColor=white)](mlops/supabase_schema.sql)
+[![Supabase](https://img.shields.io/badge/PostgreSQL%20%2F%20RLS-Opt--In%20Telemetry-3FCF8E?style=for-the-badge&logo=postgresql&logoColor=white)](https://github.com/preetamkamate/Self_Learning_Crop_Intelligence_System/blob/feature/live-mlops-monitoring/mlops/supabase_schema.sql)
 [![Docker](https://img.shields.io/badge/Docker-Containerized-2496ED?style=for-the-badge&logo=docker&logoColor=white)](Dockerfile)
-[![CI](https://img.shields.io/badge/CI-GitHub%20Actions-2088FF?style=for-the-badge&logo=githubactions&logoColor=white)](.github/workflows/ci.yml)
+[![CI](https://github.com/preetamkamate/Self_Learning_Crop_Intelligence_System/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/preetamkamate/Self_Learning_Crop_Intelligence_System/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-10B981?style=for-the-badge)](LICENSE)
 
 *Zero local model weight bottlenecks · Five grounded agronomic taxonomies · Fail-safe multi-tier fallback · Opt-in RLS-protected telemetry*
@@ -66,6 +66,14 @@ The **Self-Learning Crop Intelligence System** is an end-to-end, multimodal agri
 
 > **Note on Project Naming & Current Scope:** Although the repository is named *Self-Learning Crop Intelligence System*, the **current implemented release** does **not** perform autonomous online self-learning, continuous weight updates, or automated model retraining. Training of the tabular crop recommender is invoked on demand, and operational feedback loops, drift detection, and scheduled retraining are explicitly tracked under the [Future Development Roadmap](#future-development-roadmap).
 
+### Branch & Feature Status
+
+| Branch | Status | Scope Included | Tests |
+| :--- | :--- | :--- | :---: |
+| **`main`** | Default / Stable | Zero-checkpoint multimodal vision pipeline, 5-point diagnostic formatter, 5-taxonomy lexical RAG & soil NPK/pH rules, 4-tier fallback router, responsive Streamlit UI with parallax hero stage, standalone `TabularCropRecommender`, `mlops/resilience.py`, local MLflow & JSONL tracking, Docker, Dev Container, and CI | `26` |
+| [`feature/live-mlops-monitoring`](https://github.com/preetamkamate/Self_Learning_Crop_Intelligence_System/tree/feature/live-mlops-monitoring) | Feature Branch *(not merged into `main`)* | Everything in `main`, plus opt-in Supabase PostgreSQL live telemetry (`mlops/supabase_telemetry.py`, `mlops/supabase_schema.sql`), password-gated Admin Monitoring Dashboard (`interface/pages/1_MLOps_Monitoring.py`), read-only MLflow snapshot (`mlops/mlflow_training_history.json`), `.streamlit/secrets.toml.example`, per-attempt fallback telemetry (`models_tried`, `attempt_details`), header navigation button, and dark/light NPK contrast updates | `42` (`+16`) |
+| **Roadmap** | Planned *(not yet built)* | UI wiring for tabular ML & weather telemetry, dense vector RAG, full UI localization & voice/ASR, real-world field datasets, closed-loop feedback/drift detection/auto-retraining, verified live screenshots/URL | — |
+
 ---
 
 ## Problem Statement
@@ -89,7 +97,7 @@ Growers, extension workers, and rural agronomists face persistent operational ba
 | Preserve conversational continuity across field turns | Multi-turn context window (up to 6 turns) carrying active crop, stage, symptoms, and prior recommendations | Implemented |
 | Eliminate local checkpoint bottlenecks | Zero `.pt`/`.pth` files and zero heavyweight deep-learning runtime dependencies in `src/` or `interface/` | Implemented |
 | Guarantee graceful degradation under API faults | 4-tier ordered model fallback chain, thread-safe timeouts, exponential backoff, and offline KB fallback | Implemented |
-| Provide auditable MLOps & privacy-safe telemetry | Dual-track MLflow experiment tracking, JSONL audit logs, and opt-in RLS-protected PostgreSQL telemetry | Implemented |
+| Provide auditable MLOps & privacy-safe telemetry | Local MLflow experiment tracking & JSONL audit logs (`main`); opt-in RLS-protected PostgreSQL telemetry & admin dashboard (`feature/live-mlops-monitoring`) | Implemented *(split across branches)* |
 | Complement vision with tabular ML recommendation | Input-validated `StandardScaler` + `RandomForestClassifier` pipeline with MLflow artifact logging | Implemented (standalone module) |
 | Close the loop with continuous field learning | Expert feedback curation, drift monitoring, and automated retraining pipelines | Planned (Roadmap) |
 
@@ -115,9 +123,9 @@ Growers, extension workers, and rural agronomists face persistent operational ba
   - Standalone scikit-learn tabular crop recommender (`10` crops, `7` soil/weather features) tracked in **MLflow**.
   - Thread-safe retry/backoff and timeout wrapper (`mlops/resilience.py`) with a fault-tolerant weather telemetry helper.
   - Structured local JSONL inference audit log (`logs/inference_log.jsonl`) and local MLflow run persistence (`mlruns/`).
-  - Opt-in live operational telemetry stored in **Supabase PostgreSQL** with strict column allowlisting, secret/PII redaction, idempotent ingestion, and Row Level Security.
-  - Password-gated **Admin MLOps Monitoring Dashboard** (`interface/pages/1_MLOps_Monitoring.py`) featuring 8 KPIs, 5 interactive Altair charts, write-health diagnostics, and a verified read-only historical MLflow snapshot viewer when `mlruns/` is absent.
-- **Offline CI Verification & Containerization:** GitHub Actions CI pipeline with automated API-key leak scanning and 42 offline unit/integration test cases, plus `Dockerfile` (with healthcheck) and `.devcontainer` support.
+  - Opt-in live operational telemetry stored in **Supabase PostgreSQL** with strict column allowlisting, secret/PII redaction, idempotent ingestion, and Row Level Security *(branch: `feature/live-mlops-monitoring`)*.
+  - Password-gated **Admin MLOps Monitoring Dashboard** ([`interface/pages/1_MLOps_Monitoring.py`](https://github.com/preetamkamate/Self_Learning_Crop_Intelligence_System/blob/feature/live-mlops-monitoring/interface/pages/1_MLOps_Monitoring.py)) featuring 8 KPIs, 5 interactive Altair charts, write-health diagnostics, and a verified read-only historical MLflow snapshot viewer when `mlruns/` is absent *(branch: `feature/live-mlops-monitoring`)*.
+- **Offline CI Verification & Containerization:** GitHub Actions CI pipeline with automated API-key leak scanning and offline unit/integration test suites (`26` tests on `main`, `42` tests on `feature/live-mlops-monitoring`), plus `Dockerfile` (with healthcheck) and `.devcontainer` support.
 
 ### Planned / Not Yet Integrated Into the Main UI
 
@@ -375,9 +383,9 @@ Implemented in [`mlops/tabular_crop.py`](mlops/tabular_crop.py), the repository 
 | Input Validation | `validate_crop_features()` rejects missing fields, booleans, non-numeric values, `NaN`/`Inf`, and out-of-range inputs; normalizes lowercase `n`/`p`/`k` keys |
 | Output Schema | `recommended_crop`, `confidence`, `top_k_recommendations` (default `top_k=3`), `validated_features`, `model_version` |
 
-### Verified Local MLflow Training Snapshot
+### Verified Local MLflow Training Snapshot *(`feature/live-mlops-monitoring`)*
 
-Values below are read verbatim from the committed read-only snapshot [`mlops/mlflow_training_history.json`](mlops/mlflow_training_history.json) (exported `2026-12-27T07:35:21Z`, experiment `crop_intelligence_mlops`, latest Run ID `54c12266751449bc911ca8ec50a4de69`):
+Values below are read verbatim from the committed read-only snapshot [`mlops/mlflow_training_history.json`](https://github.com/preetamkamate/Self_Learning_Crop_Intelligence_System/blob/feature/live-mlops-monitoring/mlops/mlflow_training_history.json) (exported `2026-12-27T07:35:21Z`, experiment `crop_intelligence_mlops`, latest Run ID `54c12266751449bc911ca8ec50a4de69`):
 
 | Metric | Value (60-Sample Synthetic Hold-Out) | Logged Artifacts |
 | :--- | :---: | :--- |
@@ -438,14 +446,14 @@ flowchart TB
 
 | Store / Experiment | Purpose | Environment | Persistence |
 | :--- | :--- | :--- | :--- |
-| `crop_intelligence_mlops` (MLflow) | Tabular recommender hyperparameters, dataset metadata, accuracy/F1 metrics, and serialized `scikit-learn` artifacts | Local (`mlruns/`) | Gitignored; latest 2 runs exported in [`mlops/mlflow_training_history.json`](mlops/mlflow_training_history.json) |
-| `crop_intelligence_inference` (MLflow) | Per-request latency, retry/attempt/fallback counts, RAG matches, response length, image byte size, status, and `inference_event.json` | Local (`mlruns/`) | Gitignored; `80` historical runs noted in snapshot metadata |
-| `logs/inference_log.jsonl` | Lightweight append-only structured audit log including MLflow `run_id` when available | Local | Gitignored; gracefully skipped on read-only filesystems |
-| `public.inference_telemetry` (Supabase) | Persistent, sanitized live inference telemetry across cloud restarts | Opt-in cloud (`ENABLE_LIVE_MONITORING=true`) | PostgreSQL with RLS; defined in [`mlops/supabase_schema.sql`](mlops/supabase_schema.sql) |
+| `crop_intelligence_mlops` (MLflow) | Tabular recommender hyperparameters, dataset metadata, accuracy/F1 metrics, and serialized `scikit-learn` artifacts | Local (`mlruns/`, `main`) | Gitignored; latest 2 runs exported in [`mlops/mlflow_training_history.json`](https://github.com/preetamkamate/Self_Learning_Crop_Intelligence_System/blob/feature/live-mlops-monitoring/mlops/mlflow_training_history.json) *(`feature/live-mlops-monitoring`)* |
+| `crop_intelligence_inference` (MLflow) | Per-request latency, retry/attempt/fallback counts, RAG matches, response length, image byte size, status, and `inference_event.json` | Local (`mlruns/`, `main`) | Gitignored; `80` historical runs noted in snapshot metadata |
+| `logs/inference_log.jsonl` | Lightweight append-only structured audit log including MLflow `run_id` when available | Local (`main`) | Gitignored; gracefully skipped on read-only filesystems |
+| `public.inference_telemetry` (Supabase) | Persistent, sanitized live inference telemetry across cloud restarts | Opt-in cloud *(`feature/live-mlops-monitoring`)* | PostgreSQL with RLS; defined in [`mlops/supabase_schema.sql`](https://github.com/preetamkamate/Self_Learning_Crop_Intelligence_System/blob/feature/live-mlops-monitoring/mlops/supabase_schema.sql) |
 
-### Admin Live Monitoring Dashboard (`interface/pages/1_MLOps_Monitoring.py`)
+### Admin Live Monitoring Dashboard *(`feature/live-mlops-monitoring`)*
 
-Accessible from the header **MLOps Monitoring** button (or Streamlit multipage navigation) behind a **fail-closed password gate**:
+Implemented at [`interface/pages/1_MLOps_Monitoring.py`](https://github.com/preetamkamate/Self_Learning_Crop_Intelligence_System/blob/feature/live-mlops-monitoring/interface/pages/1_MLOps_Monitoring.py) (not yet merged into `main`) and accessible from the branch's header **MLOps Monitoring** button behind a **fail-closed password gate**:
 
 - **KPI Summary Strip:** Total Requests, Actual External API Calls, Successful Requests, Failed Requests (with fallback delta), Success Rate, Average Latency, P95 Latency (linear interpolation), and Retries / Fallbacks.
 - **Secondary Telemetry Counters:** Total Token Usage (when reported by the inference service) and Total RAG Retrievals.
@@ -486,7 +494,7 @@ flowchart LR
 | Resilience Mechanism | Module | Behavior & Defaults |
 | :--- | :--- | :--- |
 | **4-Tier Model Fallback Chain** | `src/config.py` | Deduplicated ordered chain starting with configured primary tier; switches on `404`, `429`, `5xx`, `TimeoutError`, `ConnectionError`, and transient overload tokens; `0.5s` delay between switches |
-| **Per-Attempt Telemetry** | `src/config.py` | Tracks exact `api_attempt_count`, `retry_count`, `fallback_count`, ordered `models_tried`, and sanitized `attempt_details` (`attempt`, `model`, `outcome`, `error_code`)—never leaking raw prompts or keys |
+| **Per-Attempt Telemetry** *(`feature/live-mlops-monitoring`)* | `src/config.py` | Tracks exact `api_attempt_count`, `retry_count`, `fallback_count`, ordered `models_tried`, and sanitized `attempt_details` (`attempt`, `model`, `outcome`, `error_code`)—never leaking raw prompts or keys |
 | **Thread-Safe Wall-Clock Timeout** | `mlops/resilience.py` | `run_with_timeout()` uses `ThreadPoolExecutor(max_workers=1)` rather than `signal.alarm`, ensuring safe execution inside Streamlit worker threads and cross-platform CI runners (`30.0s` default) |
 | **Exponential Backoff Wrapper** | `mlops/resilience.py` | `execute_with_resilience()` / `@retry_with_backoff` performs up to `3` retries (`0.5s → 1.0s → 2.0s`, multiplier `2.0`) on HTTP `{408, 429, 500, 502, 503, 504}` and transient network errors; passes non-transient errors through immediately |
 | **Weather Telemetry Fallback** | `mlops/resilience.py` | `fetch_weather_telemetry()` queries Open-Meteo (`10.0s` timeout) with retries and degrades to offline defaults (`26.0°C`, `68.0%` humidity, `0.0 mm` precipitation) when unreachable |
@@ -522,22 +530,22 @@ crop_intelligence_system/
 │   └── workflows/
 │       └── ci.yml                         # GitHub Actions CI: secret scan & offline pytest
 ├── .streamlit/
-│   └── secrets.toml.example               # Cloud secrets template (never commit secrets.toml)
+│   └── secrets.toml.example               # [feature branch] Cloud secrets template (never commit secrets.toml)
 ├── interface/
 │   ├── app.py                             # Farmer-facing responsive Streamlit UI
 │   ├── motion_layer.py                    # Encapsulated parallax backdrop & hero animations
 │   ├── assets/
 │   │   └── farm_landscape.jpg             # 1024x558 farm landscape hero visual asset
 │   └── pages/
-│       └── 1_MLOps_Monitoring.py          # Password-gated live monitoring & MLflow dashboard
+│       └── 1_MLOps_Monitoring.py          # [feature branch] Password-gated live monitoring & MLflow dashboard
 ├── mlops/
 │   ├── __init__.py
-│   ├── mlflow_training_history.json       # Verified read-only snapshot of local mlruns/
+│   ├── mlflow_training_history.json       # [feature branch] Verified read-only snapshot of local mlruns/
 │   ├── resilience.py                      # Thread-safe timeouts, retries & weather wrapper
-│   ├── supabase_schema.sql                # PostgreSQL DDL, indexes, RLS & service_role policies
-│   ├── supabase_telemetry.py              # Zero-dep PostgREST client, redaction & KPI math
+│   ├── supabase_schema.sql                # [feature branch] PostgreSQL DDL, indexes, RLS & service_role policies
+│   ├── supabase_telemetry.py              # [feature branch] Zero-dep PostgREST client, redaction & KPI math
 │   ├── tabular_crop.py                    # Validated RandomForest crop recommender pipeline
-│   └── tracker.py                         # Fail-safe MLflow + JSONL + Supabase event logger
+│   └── tracker.py                         # Fail-safe MLflow + JSONL (+ opt-in Supabase on feature branch)
 ├── src/
 │   ├── __init__.py
 │   ├── config.py                          # Env/secret resolution, history builder & 4-tier chain
@@ -551,7 +559,7 @@ crop_intelligence_system/
 │       ├── __init__.py
 │       └── kb_retriever.py                # 5-taxonomy KB (18 entries) & soil NPK/pH rules
 ├── tests/
-│   ├── test_live_monitoring.py            # Telemetry, RLS allowlist, UI & fallback tests (16)
+│   ├── test_live_monitoring.py            # [feature branch] Telemetry, RLS allowlist, UI & fallback tests (16)
 │   ├── test_mlops_pipeline.py             # Secret scan, tabular ML, resilience & MLflow (10)
 │   └── test_system.py                     # Core routing, vision, KB, UI & motion tests (16)
 ├── .dockerignore                          # Excludes secrets, mlruns/, logs/ & caches from image
@@ -564,7 +572,7 @@ crop_intelligence_system/
 └── requirements.txt                       # Python dependency specification
 ```
 
-*Runtime-generated directories (`mlruns/`, `logs/`) and local secret files (`.env`, `.streamlit/secrets.toml`) are excluded from version control via [`.gitignore`](.gitignore).*
+*Files marked `[feature branch]` reside on [`feature/live-mlops-monitoring`](https://github.com/preetamkamate/Self_Learning_Crop_Intelligence_System/tree/feature/live-mlops-monitoring) and are not yet merged into `main`. Runtime-generated directories (`mlruns/`, `logs/`) and local secret files (`.env`, `.streamlit/secrets.toml`) are excluded from version control via [`.gitignore`](.gitignore).*
 
 ---
 
@@ -604,13 +612,14 @@ cp .env.example .env
 ```
 
 Review [`.env.example`](.env.example) for exact variable names:
-- **Inference API Key & Optional Model Override:** Required for live multimodal VLM/LLM responses; leave blank to exercise offline grounded KB fallback mode.
-- **Live Monitoring Flag (`ENABLE_LIVE_MONITORING`):** Defaults to `false` (strictly opt-in).
-- **Monitoring Environment (`MONITORING_ENVIRONMENT`):** Label such as `production`, `staging`, or `local`.
-- **Admin Dashboard Password (`MONITORING_ADMIN_PASSWORD`):** Required to unlock `pages/1_MLOps_Monitoring.py` (fails closed when unset).
-- **PostgreSQL Telemetry Settings (`SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_TELEMETRY_TABLE`):** Required only when `ENABLE_LIVE_MONITORING=true`.
+- **Inference API Key & Optional Model Override (`main` & feature branch):** Required for live multimodal VLM/LLM responses; leave blank to exercise offline grounded KB fallback mode.
+- **Optional Live Monitoring Variables (`feature/live-mlops-monitoring` only):**
+  - `ENABLE_LIVE_MONITORING` — Defaults to `false` (strictly opt-in).
+  - `MONITORING_ENVIRONMENT` — Label such as `production`, `staging`, or `local`.
+  - `MONITORING_ADMIN_PASSWORD` — Required to unlock `pages/1_MLOps_Monitoring.py` (fails closed when unset).
+  - `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_TELEMETRY_TABLE` — Required only when `ENABLE_LIVE_MONITORING=true`.
 
-> **Database Setup (Opt-In Live Monitoring):** If enabling persistent telemetry, execute [`mlops/supabase_schema.sql`](mlops/supabase_schema.sql) in your PostgreSQL SQL editor to create `public.inference_telemetry`, performance indexes, Row Level Security rules, and `service_role`-only policies.
+> **Database Setup (Opt-In Live Monitoring, `feature/live-mlops-monitoring`):** If enabling persistent telemetry, execute [`mlops/supabase_schema.sql`](https://github.com/preetamkamate/Self_Learning_Crop_Intelligence_System/blob/feature/live-mlops-monitoring/mlops/supabase_schema.sql) in your PostgreSQL SQL editor to create `public.inference_telemetry`, performance indexes, Row Level Security rules, and `service_role`-only policies.
 
 ---
 
@@ -625,7 +634,7 @@ streamlit run interface/app.py
 Open `http://localhost:8501` in your browser.
 - Use the **`+`** attachment button (or drag-and-drop) to upload a crop leaf image (`PNG`, `JPG`, `JPEG`, `WEBP`).
 - Open the top-right **`⋮`** menu to customize soil `N`, `P`, `K`, `pH`, and optional target-crop hints.
-- Click **`MLOps Monitoring`** in the header to open the password-gated observability dashboard.
+- Click **`MLOps Monitoring`** in the header *(available on `feature/live-mlops-monitoring`)* to open the password-gated observability dashboard.
 
 ### 2. Run the Standalone Tabular Crop Recommender
 
@@ -658,13 +667,13 @@ Open `http://localhost:8501`. Pass `--env-file .env` (rather than inline key str
 
 ## Testing and Validation
 
-The repository includes **42 automated offline tests** across three pytest suites (all external VLM/LLM, weather, and telemetry HTTP calls are mocked; tracking writes are isolated to temporary directories via autouse fixtures):
+The repository includes automated offline tests across three pytest suites (**26 tests on `main`**, **+16 additional tests on `feature/live-mlops-monitoring` = 42 total**). All external VLM/LLM, weather, and telemetry HTTP calls are mocked, and tracking writes are isolated to temporary directories via autouse fixtures:
 
-| Test Suite | Tests | Coverage Focus |
-| :--- | :---: | :--- |
-| [`tests/test_system.py`](tests/test_system.py) | 16 | Zero `.pt`/`.pth` & deep-learning import check, 5-dataset KB coverage, soil advisory thresholds, image encoder resizing/RGB conversion, strict 5-point formatting, greeting/conversational routing, multi-turn history, emoji stripping, fallback-chain failover, corrupt image handling, UI structure, and motion-layer encapsulation |
-| [`tests/test_mlops_pipeline.py`](tests/test_mlops_pipeline.py) | 10 | Tracked-file secret hygiene scan, tabular feature validation/preprocessing, MLflow experiment tracking and prediction schema, exponential backoff/timeout wrapper, weather telemetry resilience, structured response validation, JSONL/MLflow logging, read-only filesystem graceful degradation, tracking URI persistence, and end-to-end router event logging |
-| [`tests/test_live_monitoring.py`](tests/test_live_monitoring.py) | 16 | Opt-in feature flag default, secret/PII redaction, token extraction, payload allowlist enforcement, idempotent POST headers & health counters, exact attempt/retry/fallback/RAG counting, flag-disabled MLflow preservation, concurrent UUID uniqueness, KPI/P95 calculations, fail-closed admin auth, 4-tier per-attempt telemetry, repeated sample button clicks (`AppTest`), responsive contrast CSS, navigation buttons, and historical MLflow snapshot rendering |
+| Test Suite | Branch | Tests | Coverage Focus |
+| :--- | :--- | :---: | :--- |
+| [`tests/test_system.py`](tests/test_system.py) | `main` | 16 | Zero `.pt`/`.pth` & deep-learning import check, 5-dataset KB coverage, soil advisory thresholds, image encoder resizing/RGB conversion, strict 5-point formatting, greeting/conversational routing, multi-turn history, emoji stripping, fallback-chain failover, corrupt image handling, UI structure, and motion-layer encapsulation |
+| [`tests/test_mlops_pipeline.py`](tests/test_mlops_pipeline.py) | `main` | 10 | Tracked-file secret hygiene scan, tabular feature validation/preprocessing, MLflow experiment tracking and prediction schema, exponential backoff/timeout wrapper, weather telemetry resilience, structured response validation, JSONL/MLflow logging, read-only filesystem graceful degradation, tracking URI persistence, and end-to-end router event logging |
+| [`tests/test_live_monitoring.py`](https://github.com/preetamkamate/Self_Learning_Crop_Intelligence_System/blob/feature/live-mlops-monitoring/tests/test_live_monitoring.py) | `feature/live-mlops-monitoring` | 16 | Opt-in feature flag default, secret/PII redaction, token extraction, payload allowlist enforcement, idempotent POST headers & health counters, exact attempt/retry/fallback/RAG counting, flag-disabled MLflow preservation, concurrent UUID uniqueness, KPI/P95 calculations, fail-closed admin auth, 4-tier per-attempt telemetry, repeated sample button clicks (`AppTest`), responsive contrast CSS, navigation buttons, and historical MLflow snapshot rendering |
 
 ### Run the Test Suite
 
@@ -674,7 +683,7 @@ PYTHONPATH=. python -m pytest -v
 
 ### Continuous Integration (`.github/workflows/ci.yml`)
 
-Every `push` to `main`, `feat/*`, or `feature/*` and every `pull_request` to `main` automatically executes:
+Every `push` to `main` or `feat/*` (plus `feature/*` on `feature/live-mlops-monitoring`) and every `pull_request` to `main` automatically executes:
 1. Python `3.10` setup with cached pip dependencies (`requirements.txt` + `pytest`).
 2. Tracked-file secret-leak scan checking for hardcoded API key patterns.
 3. Full offline `python -m pytest -v` suite with `PYTHONPATH=.` and local file-store MLflow enabled.
@@ -695,9 +704,9 @@ docker run -d --name crop-intel -p 8501:8501 --env-file .env crop-intelligence-s
 ### Option 2: Managed Streamlit Cloud Hosting
 
 1. Connect the GitHub repository and set the entrypoint to `interface/app.py`.
-2. Populate secrets in **App Settings → Secrets** using [`.streamlit/secrets.toml.example`](.streamlit/secrets.toml.example) as the template.
-3. Leave `ENABLE_LIVE_MONITORING = "false"` for stateless operation, or set it to `"true"` with your PostgreSQL telemetry settings and `MONITORING_ADMIN_PASSWORD` to activate live monitoring.
-4. Because `mlruns/` is gitignored and ephemeral on cloud hosts, the admin dashboard automatically displays the verified read-only training snapshot from [`mlops/mlflow_training_history.json`](mlops/mlflow_training_history.json) when no local MLflow store exists.
+2. Populate secrets in **App Settings → Secrets** using [`.streamlit/secrets.toml.example`](https://github.com/preetamkamate/Self_Learning_Crop_Intelligence_System/blob/feature/live-mlops-monitoring/.streamlit/secrets.toml.example) *(`feature/live-mlops-monitoring`)* as the template.
+3. Leave `ENABLE_LIVE_MONITORING = "false"` for stateless operation, or set it to `"true"` with your PostgreSQL telemetry settings and `MONITORING_ADMIN_PASSWORD` to activate live monitoring *(when deploying `feature/live-mlops-monitoring`)*.
+4. Because `mlruns/` is gitignored and ephemeral on cloud hosts, the admin dashboard on `feature/live-mlops-monitoring` automatically displays the verified read-only training snapshot from [`mlops/mlflow_training_history.json`](https://github.com/preetamkamate/Self_Learning_Crop_Intelligence_System/blob/feature/live-mlops-monitoring/mlops/mlflow_training_history.json) when no local MLflow store exists.
 
 ### Option 3: GitHub Codespaces / VS Code Dev Containers
 
@@ -709,18 +718,18 @@ Open the repository in a Dev Container using [`.devcontainer/devcontainer.json`]
 
 ### Credential Precedence & Secret Hygiene
 
-Configuration resolution in [`src/config.py`](src/config.py) and [`mlops/supabase_telemetry.py`](mlops/supabase_telemetry.py) checks **environment variables / `.env` first**, then **Streamlit `st.secrets`** (supporting both top-level and one-level nested sections), stripping surrounding quotes and whitespace cleanly.
+Configuration resolution in [`src/config.py`](src/config.py) and [`mlops/supabase_telemetry.py`](https://github.com/preetamkamate/Self_Learning_Crop_Intelligence_System/blob/feature/live-mlops-monitoring/mlops/supabase_telemetry.py) *(`feature/live-mlops-monitoring`)* checks **environment variables / `.env` first**, then **Streamlit `st.secrets`** (supporting both top-level and one-level nested sections), stripping surrounding quotes and whitespace cleanly.
 
 - **Never commit secrets:** `.env`, `.env.local`, and `.streamlit/secrets.toml` are explicitly excluded by [`.gitignore`](.gitignore) and [`.dockerignore`](.dockerignore).
 - **Automated CI leak detection:** GitHub Actions fails builds if tracked files match hardcoded API key patterns; an equivalent check runs inside `tests/test_mlops_pipeline.py`.
-- **Fail-closed admin authentication:** `pages/1_MLOps_Monitoring.py` locks out all access when `MONITORING_ADMIN_PASSWORD` is unset and verifies submitted passwords in constant time using `hmac.compare_digest()`.
+- **Fail-closed admin authentication (`feature/live-mlops-monitoring`):** `pages/1_MLOps_Monitoring.py` locks out all access when `MONITORING_ADMIN_PASSWORD` is unset and verifies submitted passwords in constant time using `hmac.compare_digest()`.
 
-### Data Privacy & Database Security
+### Data Privacy & Database Security *(`feature/live-mlops-monitoring`)*
 
 - **Strict Allowlist (`SUPABASE_ALLOWED_COLUMNS`):** Only 20 sanitized operational fields are transmitted to PostgreSQL (`request_id`, `timestamp`, `model_used`, `primary_model`, `input_type`, `mode`, `api_attempt_count`, `latency_ms`, `retry_count`, `fallback_count`, `status`, `error_sanitized`, `prompt_tokens`, `completion_tokens`, `total_tokens`, `rag_retrieval_count`, `models_tried`, `attempt_details`, `mlflow_run_id`, `environment`).
 - **Excluded Content:** Raw farmer prompts, uploaded images, image hashes, private conversations, and user emails are **never** sent to Supabase.
 - **Regex Redaction & Truncation:** `sanitize_error_message()` strips API keys, JWTs, bearer tokens, key-value credentials, email addresses, and opaque blobs (`>= 80` chars), capping output to `300` characters (enforced at `<= 500` characters in PostgreSQL).
-- **Row Level Security (RLS):** [`mlops/supabase_schema.sql`](mlops/supabase_schema.sql) enables RLS on `public.inference_telemetry`, revokes all privileges from `PUBLIC`, `anon`, and `authenticated`, and grants `SELECT` and `INSERT` strictly to the server-side `service_role`.
+- **Row Level Security (RLS):** [`mlops/supabase_schema.sql`](https://github.com/preetamkamate/Self_Learning_Crop_Intelligence_System/blob/feature/live-mlops-monitoring/mlops/supabase_schema.sql) enables RLS on `public.inference_telemetry`, revokes all privileges from `PUBLIC`, `anon`, and `authenticated`, and grants `SELECT` and `INSERT` strictly to the server-side `service_role`.
 - **Server-Side Only:** `SUPABASE_SERVICE_ROLE_KEY` must **never** be exposed in browser/client code.
 
 ---
